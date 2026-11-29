@@ -33,9 +33,14 @@ uncertainty due to the *finite sample* of observations.
    matched-replicate estimators only provide intervals through
    ``return_type="result"``.
 
-   CKA, Procrustes, supervised, and bio intervals still use standard
-   resampling with duplicated observations, which can bias similarity
-   intervals upward relative to the estimate.
+   Since 0.3.1, CKA, Procrustes, supervised, and bio intervals in
+   ``StabilityResult`` use half-samples drawn without replacement, rescaled
+   and reflected around the estimate. Those intervals never contain
+   repeated observations and remove first-order finite-sample bias. The
+   dictionary return still uses the with-replacement percentile bootstrap
+   described on this page, which can sit too high for similarity metrics.
+   See :doc:`uncertainty` for the methods, coverage simulations, and the
+   ``subsample_convergence`` diagnostic.
 
 Usage
 -----
@@ -170,8 +175,13 @@ Choosing ``n_bootstrap_ci``
 Resampling strategy
 -------------------
 
+The dictionary bootstrap and the ``StabilityResult`` half-sample interval use
+the same resampling unit:
+
 - **Single-matrix metrics** (``feature_split``, ``sample_split``, etc.): rows of
   ``X`` (and ``y`` if supervised) are resampled together with the same indices.
+  ``StabilityResult`` half-samples for supervised metrics are stratified by
+  label.
 - **Two-matrix metrics** (``rdm_similarity``, ``cka``, etc.): both ``X`` and
   ``Y`` are resampled with the **same** indices (paired bootstrap).
 - **Bio metrics** (``perturbation_coherence``, ``perturbation_effect_size``):

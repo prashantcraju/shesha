@@ -30,6 +30,7 @@ representations via self-consistency of Representational Dissimilarity Matrices 
    guide/bio
    guide/sim
    guide/bootstrap_ci
+   guide/uncertainty
    guide/caveats
 
 .. toctree::
@@ -40,6 +41,7 @@ representations via self-consistency of Representational Dissimilarity Matrices 
    api/replicate
    api/bio
    api/sim
+   api/diagnostics
 
 .. toctree::
    :maxdepth: 1

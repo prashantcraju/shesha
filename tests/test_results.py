@@ -111,7 +111,7 @@ class TestResultDetails:
         )
         assert np.isnan(result.estimate)
         assert result.n_bootstraps == 0
-        assert "5 of 5 bootstrap resamples" in result.warnings[0]
+        assert "5 of 5 half-sample resamples" in result.warnings[0]
 
     def test_equality_treats_nan_fields_as_equal(self):
         def make(**changes):

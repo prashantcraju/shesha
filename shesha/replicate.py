@@ -19,13 +19,20 @@ try:
 except ImportError:
     from typing_extensions import Literal
 
-from ._rdm import CORR_METHODS, RDM_METRICS, resampled_pair_index, rowwise_correlation
+from ._rdm import (
+    CORR_METHODS,
+    RDM_METRICS,
+    rdm_similarity_impl,
+    resampled_pair_index,
+    rowwise_correlation,
+)
 from ._result import (
     StabilityResult,
     bootstrap_summary,
     result_metadata,
     validate_return_type,
 )
+from ._utils import bootstrap_ci_two_sample
 from ._validate import (
     align_paired_ids,
     apply_nan_policy,
@@ -34,6 +41,7 @@ from ._validate import (
     validate_ci,
     validate_metric,
     validate_nan_policy,
+    validate_paired_samples,
     validate_positive_int,
 )
 
@@ -253,6 +261,46 @@ def paired_rdm_result(
         bootstrap_unit="observations (paired; duplicated-observation pairs dropped)",
     )
     return _finish(estimate, "result", boot_scores, n_bootstrap_ci, ci, metadata, ())
+
+
+def paired_rdm_estimator(
+    estimator, X, Y, metric, method, n_bootstrap_ci, ci, seed, nan_policy, return_type
+):
+    """
+    Shared body of ``shesha.rdm_similarity``, ``shesha.sim.rdm_similarity``
+    and ``shesha.rdm_drift`` (``estimator="rdm_drift"`` returns one minus
+    the similarity).
+    """
+    validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
+    validate_ci(ci)
+    X = as_2d_array(X, "X")
+    Y = as_2d_array(Y, "Y")
+    validate_paired_samples(X, Y)
+    validate_return_type(return_type)
+
+    drift = estimator == "rdm_drift"
+    point = _rdm_drift_point if drift else rdm_similarity_impl
+    options = {"metric": metric, "method": method, "nan_policy": nan_policy}
+    if return_type == "result":
+        estimate = point(X, Y, **options)
+        return paired_rdm_result(
+            estimator,
+            estimate,
+            X,
+            Y,
+            n_bootstrap_ci=n_bootstrap_ci,
+            ci=ci,
+            seed=seed,
+            drift=drift,
+            **options,
+        )
+    if n_bootstrap_ci is not None:
+        return bootstrap_ci_two_sample(point, n_bootstrap_ci, ci, seed, X, Y, **options)
+    return point(X, Y, **options)
+
+
+def _rdm_drift_point(X, Y, **options) -> float:
+    return 1.0 - rdm_similarity_impl(X, Y, **options)
 
 
 def _bootstrap_replicate(rdm_a, rdm_b, valid, n_samples, n_bootstrap, method, seed):

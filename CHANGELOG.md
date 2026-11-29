@@ -8,6 +8,45 @@ No unreleased changes.
 
 ---
 
+## [0.3.1] - 2026-11-28
+
+Sampling-calibration release. Point estimates are unchanged except for `sim.cka_debiased` (see **Fixed**). Data intervals in `StabilityResult` for CKA, Procrustes, the supervised metrics, and the bio metrics now use a new method.
+
+### Changed
+
+- **Duplicate-free data intervals.** With `return_type="result"`, the data interval for `sim.cka`, `sim.cka_linear`, `sim.cka_debiased`, `sim.procrustes_similarity`, `variance_ratio`, `supervised_alignment`, `class_separation_ratio`, `lda_stability`, `bio.perturbation_coherence` and `bio.perturbation_effect_size` no longer comes from a with-replacement bootstrap. It uses `n_bootstrap_ci` half-samples drawn without replacement:
+  - paired rows for `X, Y`;
+  - rows stratified by label for `X, y`;
+  - control and perturbed populations separately for the bio metrics.
+
+  The spread is rescaled by `sqrt(m / (n - m))` (delete-d jackknife) and reflected around the full-data estimate, and bounds are clipped to the metric's range. Resamples never repeat an observation, so they add no zero-distance or self-similar pairs, and first-order (1/n) finite-sample bias is removed. As a result, an interval can exclude a strongly biased point estimate. `metadata` records `interval_method`, `subsample_size` and the resampling unit. Skipped resamples are reported as "half-sample resamples".
+- The legacy dictionary returned by `n_bootstrap_ci` without `return_type="result"` is unchanged (percentile bootstrap with replacement).
+- `shesha.rdm_similarity`, `shesha.sim.rdm_similarity` and `shesha.rdm_drift` share one implementation (`replicate.paired_rdm_estimator`). Outputs, signatures and seeded results are unchanged. This removes duplicated code reported by CodeFactor.
+
+### Added
+
+- `shesha.subsample_convergence(func, *arrays, fractions=(0.25, 0.5, 0.75), n_resamples=100, resample="paired", stratify=None, resample_seed=None, **kwargs)`: an M/N convergence diagnostic. It re-evaluates any metric on subsamples of size `m` drawn without replacement from the `n` observations. It returns a `shesha.SubsampleDiagnostic` with the subsample-size curve and the implied full-sample standard error, and runs four checks:
+  - `bias_to_se`: finite-sample bias at `n` in data standard errors (fails above 0.5);
+  - `bias_rate`: estimated exponent of the bias decay (fails below 0.75, where half-sample intervals undercorrect);
+  - `se_ratio`: stability of the implied standard error across `m` (fails above 1.5, where `1/sqrt(n)` scaling breaks);
+  - `mc_to_se`: split Monte Carlo error relative to the data standard error, for metrics with `return_type="result"` (fails above 0.25, or when fewer than 10 splits are valid).
+
+  `converged`, `warnings` and `to_dict()` summarize the result.
+- `examples/ci_coverage_simulation.py`: coverage simulation against closed-form population values for linear and debiased CKA, Procrustes, `variance_ratio` and `perturbation_effect_size`, comparing the legacy percentile bootstrap with the half-sample interval. At n = 200 (200 datasets, nominal 95%), coverage rose from 0.735 to 0.935 for `variance_ratio` and from 0.230 to 0.920 for `perturbation_effect_size`. CKA intervals are recentred on the population value. Procrustes with 30 features per observation still undercovers under both methods, because its bias decays like `1/sqrt(n)`; the diagnostic flags this.
+- Documentation: new guide page `guide/uncertainty` covering data uncertainty, feature-coordinate variability (`partition_sd`), split Monte Carlo error (`monte_carlo_se`), the M/N diagnostic and the coverage table. Also new: API page `api/diagnostics`, an updated bootstrap guide and `StabilityResult` docstring, and a README / PyPI known-limitations entry.
+- `tests/test_calibration.py` covers half-sample construction (no repeated rows, stratification, independent populations), the reflected-interval formula, result metadata, small coverage checks against known population values, and the diagnostic's checks, determinism, serialization and validation. A reference test checks `cka_debiased` against the unbiased HSIC formula.
+
+### Fixed
+
+- **`sim.cka_debiased` was not debiased.** The leading `tr(KL)` term kept the Gram diagonals and used double-centred Gram matrices, which reduced the estimator to approximately standard CKA. For example, it returned 0.64 for independent 30 x 50 inputs, where the unbiased estimator gives about 0.09. It now implements the unbiased HSIC estimator (Song et al., 2012) with every diagonal term removed, and matches the reference formula and Kornblith et al.'s unbiased centering to machine precision. Values near 0, possibly slightly negative, indicate unrelated representations. Results computed with `cka_debiased` (or `cka(debiased=True)`) in earlier versions should be recomputed.
+
+### Known limitations
+
+- Half-sample intervals remove bias of order 1/n only. Estimators whose bias decays more slowly, or whose `1/sqrt(n)` scaling fails (for example CKA of unrelated inputs or Procrustes with many features per observation), can still undercover. Run `subsample_convergence` before treating an interval as population-level uncertainty.
+- RDM-based intervals (`feature_split`, `replicate_stability`, `rdm_similarity`, `rdm_drift`) still use the duplicate-aware percentile bootstrap introduced in 0.3.0.
+
+---
+
 ## [0.3.0] - 2026-10-26
 
 Statistical redesign. This release contains breaking changes; see **Changed (breaking)**.

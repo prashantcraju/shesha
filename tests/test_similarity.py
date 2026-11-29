@@ -63,12 +63,33 @@ def test_cka_debiased():
     cka_deb = sim.cka_debiased(X, Y)
 
     assert isinstance(cka_deb, float)
-    assert 0 <= cka_deb <= 1
-
-    # Should be reasonably similar
-    assert abs(cka_std - cka_deb) < 0.3
+    assert cka_deb <= 1
+    # Independent inputs: standard CKA is biased upward, debiased CKA is near 0.
+    assert cka_std > 0.2
+    assert abs(cka_deb) < 0.1
 
     print(f"[PASS] CKA standard: {cka_std:.3f}, debiased: {cka_deb:.3f}")
+
+
+def test_cka_debiased_matches_unbiased_hsic_reference():
+    """Song et al. (2012) unbiased HSIC with every Gram diagonal term removed."""
+
+    def hsic_u(K, L):
+        n = K.shape[0]
+        K, L = K.copy(), L.copy()
+        np.fill_diagonal(K, 0)
+        np.fill_diagonal(L, 0)
+        KL = K @ L
+        total = np.trace(KL) + K.sum() * L.sum() / ((n - 1) * (n - 2)) - 2 * KL.sum() / (n - 2)
+        return total / (n * (n - 3))
+
+    rng = np.random.default_rng(0)
+    X = rng.standard_normal((40, 12))
+    Y = X @ rng.standard_normal((12, 9)) + rng.standard_normal((40, 9))
+    K, L = X @ X.T, Y @ Y.T
+    expected = hsic_u(K, L) / np.sqrt(hsic_u(K, K) * hsic_u(L, L))
+    assert sim.cka_debiased(X, Y) == pytest.approx(expected, abs=1e-10)
+    assert sim.cka_debiased(X + 3.0, Y - 2.0) == pytest.approx(expected, abs=1e-10)
 
 
 def test_cka_unified_interface():

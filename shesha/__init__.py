@@ -30,7 +30,7 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 
-from . import bio, replicate, sim
+from . import bio, diagnostics, replicate, sim
 from ._result import StabilityResult
 from .core import (
     anchor_stability,
@@ -50,6 +50,7 @@ from .core import (
     # Supervised variants
     variance_ratio,
 )
+from .diagnostics import SubsampleDiagnostic, subsample_convergence
 from .replicate import anchor_profile_stability, replicate_stability
 
 
@@ -75,6 +76,8 @@ __all__ = [
     "replicate_stability",
     "anchor_profile_stability",
     "StabilityResult",
+    "subsample_convergence",
+    "SubsampleDiagnostic",
     "sample_split",
     "anchor_stability",
     "variance_ratio",
@@ -85,6 +88,7 @@ __all__ = [
     "rdm_drift",
     "compute_rdm",
     "bio",
+    "diagnostics",
     "replicate",
     "sim",
 ]
