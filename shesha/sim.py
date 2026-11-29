@@ -20,11 +20,11 @@ try:
 except ImportError:
     from typing_extensions import Literal
 
-from ._rdm import rdm_similarity_impl
-from ._result import StabilityResult, bootstrap_result, validate_return_type
+from ._resample import data_interval_result
+from ._result import StabilityResult, validate_return_type
 from ._utils import bootstrap_ci_two_sample
 from ._validate import as_2d_array, validate_ci, validate_paired_samples, validate_positive_int
-from .replicate import paired_rdm_result
+from .replicate import paired_rdm_estimator
 
 __all__ = [
     "cka",
@@ -117,18 +117,8 @@ def cka_linear(
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
-            cka_linear,
-            "cka_linear",
-            (
-                X,
-                Y,
-            ),
-            {"seed": seed},
-            n_bootstrap_ci,
-            ci,
-            bootstrap_unit="observations (paired)",
-            monte_carlo_se=0.0,
+        return data_interval_result(
+            cka_linear, "cka_linear", (X, Y), {"seed": seed}, n_bootstrap_ci, ci, bounds=(0.0, 1.0)
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -198,7 +188,9 @@ def cka_debiased(
     Returns
     -------
     float or dict
-        If n_bootstrap_ci is None: debiased CKA similarity score in [0, 1].
+        If n_bootstrap_ci is None: debiased CKA similarity score, at most 1.
+        Values near 0 (possibly slightly negative) indicate no shared
+        structure.
         If n_bootstrap_ci is set: dict with keys 'mean', 'ci_low', 'ci_high',
         'std', 'n_bootstraps', 'ci_level'.
 
@@ -223,8 +215,16 @@ def cka_debiased(
     -----
     For n < 4, falls back to standard CKA as debiasing is not well-defined.
 
-    The debiased estimator uses the unbiased HSIC estimator from Kornblith
-    et al. (2019), which removes diagonal terms and applies correction factors.
+    The debiased estimator plugs the unbiased HSIC estimator (Song et al.,
+    2012), as used by Kornblith et al. (2019), into CKA. It excludes every
+    Gram-matrix diagonal term, so standard CKA's upward bias for
+    unrelated representations disappears in expectation for HSIC. Versions
+    before 0.3.1 kept the diagonal in the leading term and returned values
+    close to standard CKA.
+
+    With ``return_type='result'``, the data interval uses half-samples
+    without replacement. Repeated rows would act as diagonal terms and
+    break the unbiased estimator.
 
     Recommended when:
     - Sample size is small (n < 100)
@@ -236,21 +236,20 @@ def cka_debiased(
     Kornblith, S., Norouzi, M., Lee, H., & Hinton, G. (2019).
     Similarity of neural network representations revisited.
     ICML 2019.
+
+    Song, L., Smola, A., Gretton, A., Bedo, J., & Borgwardt, K. (2012).
+    Feature selection via dependence maximization. JMLR, 13, 1393-1434.
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
+        return data_interval_result(
             cka_debiased,
             "cka_debiased",
-            (
-                X,
-                Y,
-            ),
+            (X, Y),
             {"seed": seed},
             n_bootstrap_ci,
             ci,
-            bootstrap_unit="observations (paired)",
-            monte_carlo_se=0.0,
+            bounds=(-1.0, 1.0),
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -281,50 +280,39 @@ def cka_debiased(
         den = np.linalg.norm(X.T @ X, "fro") * np.linalg.norm(Y.T @ Y, "fro")
         return float(num / (den + EPS))
 
-    # Helper function to center Gram matrix
-    def center_gram_matrix(G):
-        """Center a Gram matrix: H @ G @ H where H is centering matrix."""
-        row_means = G.mean(axis=1, keepdims=True)
-        col_means = G.mean(axis=0, keepdims=True)
-        grand_mean = G.mean()
-        return G - row_means - col_means + grand_mean
-
-    # Compute and center Gram matrices
-    K = center_gram_matrix(X @ X.T)
-    L = center_gram_matrix(Y @ Y.T)
-
-    # Zero out diagonals for debiasing terms
-    K_no_diag = K.copy()
-    L_no_diag = L.copy()
-    np.fill_diagonal(K_no_diag, 0)
-    np.fill_diagonal(L_no_diag, 0)
-
-    # Debiased HSIC estimator (Kornblith et al., 2019)
-    # Removes bias from diagonal terms
-    hsic = (
-        np.sum(K * L)
-        + (np.sum(K_no_diag) * np.sum(L_no_diag)) / ((n - 1) * (n - 2))
-        - 2 * np.sum(np.sum(K_no_diag, axis=1) * np.sum(L_no_diag, axis=1)) / (n - 2)
-    ) / (n * (n - 3))
-
-    # Self-HSIC for normalization (also debiased)
-    hsic_xx = (
-        np.sum(K * K)
-        + np.sum(K_no_diag) ** 2 / ((n - 1) * (n - 2))
-        - 2 * np.sum(np.sum(K_no_diag, axis=1) ** 2) / (n - 2)
-    ) / (n * (n - 3))
-
-    hsic_yy = (
-        np.sum(L * L)
-        + np.sum(L_no_diag) ** 2 / ((n - 1) * (n - 2))
-        - 2 * np.sum(np.sum(L_no_diag, axis=1) ** 2) / (n - 2)
-    ) / (n * (n - 3))
+    K = X @ X.T
+    L = Y @ Y.T
+    np.fill_diagonal(K, 0.0)
+    np.fill_diagonal(L, 0.0)
+    hsic = _hsic_unbiased(K, L)
+    hsic_xx = _hsic_unbiased(K, K)
+    hsic_yy = _hsic_unbiased(L, L)
 
     # Avoid division by zero or negative values (can happen due to numerical issues)
     if hsic_xx <= 0 or hsic_yy <= 0:
         return 0.0
 
     return float(hsic / np.sqrt(hsic_xx * hsic_yy))
+
+
+def _hsic_unbiased(K: np.ndarray, L: np.ndarray) -> float:
+    """
+    Unbiased HSIC (Song et al., 2012) of Gram matrices with zeroed diagonals.
+
+    Every term must exclude the diagonal; keeping it in ``tr(KL)`` reduces the
+    estimator to the biased one.
+    """
+    n = K.shape[0]
+    row_k = K.sum(axis=1)
+    row_l = L.sum(axis=1)
+    return float(
+        (
+            np.sum(K * L)
+            + row_k.sum() * row_l.sum() / ((n - 1) * (n - 2))
+            - 2.0 * (row_k @ row_l) / (n - 2)
+        )
+        / (n * (n - 3))
+    )
 
 
 def cka(
@@ -391,18 +379,14 @@ def cka(
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
+        return data_interval_result(
             cka,
             "cka",
-            (
-                X,
-                Y,
-            ),
+            (X, Y),
             {"debiased": debiased, "seed": seed},
             n_bootstrap_ci,
             ci,
-            bootstrap_unit="observations (paired)",
-            monte_carlo_se=0.0,
+            bounds=(-1.0, 1.0) if debiased else (0.0, 1.0),
         )
 
     if debiased:
@@ -527,18 +511,14 @@ def procrustes_similarity(
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
+        return data_interval_result(
             procrustes_similarity,
             "procrustes_similarity",
-            (
-                X,
-                Y,
-            ),
+            (X, Y),
             {"center": center, "scale": scale, "seed": seed},
             n_bootstrap_ci,
             ci,
-            bootstrap_unit="observations (paired)",
-            monte_carlo_se=0.0,
+            bounds=(0.0, 1.0),
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -667,39 +647,6 @@ def rdm_similarity(
     shesha.rdm_similarity : Same implementation with method-before-metric argument order
     cka : Alternative similarity metric using kernel alignment
     """
-    validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
-    validate_ci(ci)
-    X = as_2d_array(X, "X")
-    Y = as_2d_array(Y, "Y")
-    validate_paired_samples(X, Y)
-
-    validate_return_type(return_type)
-    if return_type == "result":
-        estimate = rdm_similarity(X, Y, metric=metric, method=method, nan_policy=nan_policy)
-        return paired_rdm_result(
-            "rdm_similarity",
-            estimate,
-            X,
-            Y,
-            metric=metric,
-            method=method,
-            nan_policy=nan_policy,
-            n_bootstrap_ci=n_bootstrap_ci,
-            ci=ci,
-            seed=seed,
-            drift=False,
-        )
-
-    if n_bootstrap_ci is not None:
-        return bootstrap_ci_two_sample(
-            rdm_similarity,
-            n_bootstrap_ci,
-            ci,
-            seed,
-            X,
-            Y,
-            metric=metric,
-            method=method,
-            nan_policy=nan_policy,
-        )
-    return rdm_similarity_impl(X, Y, metric=metric, method=method, nan_policy=nan_policy)
+    return paired_rdm_estimator(
+        "rdm_similarity", X, Y, metric, method, n_bootstrap_ci, ci, seed, nan_policy, return_type
+    )

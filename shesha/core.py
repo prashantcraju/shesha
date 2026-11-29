@@ -19,18 +19,17 @@ except ImportError:
 
 from ._rdm import (
     compute_rdm_impl,
-    rdm_similarity_impl,
     resampled_pair_index,
     validate_rdm_metric,
 )
+from ._resample import data_interval_result
 from ._result import (
     StabilityResult,
-    bootstrap_result,
     bootstrap_summary,
     result_metadata,
     validate_return_type,
 )
-from ._utils import bootstrap_ci, bootstrap_ci_two_sample
+from ._utils import bootstrap_ci
 from ._validate import (
     apply_nan_policy,
     as_2d_array,
@@ -40,11 +39,10 @@ from ._validate import (
     validate_fraction,
     validate_metric,
     validate_nan_policy,
-    validate_paired_samples,
     validate_positive_float,
     validate_positive_int,
 )
-from .replicate import paired_rdm_result
+from .replicate import paired_rdm_estimator
 
 SAMPLE_SPLIT_WARNING = (
     "sample_split correlates unmatched RDM entries from independently drawn "
@@ -1023,18 +1021,16 @@ def variance_ratio(
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
+        return data_interval_result(
             variance_ratio,
             "variance_ratio",
-            (
-                X,
-                y,
-            ),
+            (X, y),
             {"seed": seed},
             n_bootstrap_ci,
             ci,
-            bootstrap_unit="observations (rows of X and y resampled together)",
-            monte_carlo_se=0.0,
+            strata_arg=1,
+            bounds=(0.0, 1.0),
+            skip_value_errors=True,
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -1121,17 +1117,16 @@ def supervised_alignment(
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
+        return data_interval_result(
             supervised_alignment,
             "supervised_alignment",
-            (
-                X,
-                y,
-            ),
+            (X, y),
             {"metric": metric, "seed": seed, "max_samples": max_samples},
             n_bootstrap_ci,
             ci,
-            bootstrap_unit="observations (rows of X and y resampled together)",
+            strata_arg=1,
+            bounds=(-1.0, 1.0),
+            skip_value_errors=True,
             monte_carlo_se=0.0 if len(X) <= max_samples else np.nan,
         )
 
@@ -1244,13 +1239,10 @@ def class_separation_ratio(
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
+        return data_interval_result(
             class_separation_ratio,
             "class_separation_ratio",
-            (
-                X,
-                y,
-            ),
+            (X, y),
             {
                 "n_bootstrap": n_bootstrap,
                 "subsample_frac": subsample_frac,
@@ -1259,7 +1251,9 @@ def class_separation_ratio(
             },
             n_bootstrap_ci,
             ci,
-            bootstrap_unit="observations (rows of X and y resampled together)",
+            strata_arg=1,
+            bounds=(0.0, np.inf),
+            skip_value_errors=True,
             monte_carlo_se=np.nan,
         )
 
@@ -1404,17 +1398,16 @@ def lda_stability(
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
+        return data_interval_result(
             lda_stability,
             "lda_stability",
-            (
-                X,
-                y,
-            ),
+            (X, y),
             {"n_bootstrap": n_bootstrap, "subsample_frac": subsample_frac, "seed": seed},
             n_bootstrap_ci,
             ci,
-            bootstrap_unit="observations (rows of X and y resampled together)",
+            strata_arg=1,
+            bounds=(0.0, 1.0),
+            skip_value_errors=True,
             monte_carlo_se=np.nan,
         )
 
@@ -1584,42 +1577,9 @@ def rdm_similarity(
     - Fewer than 3 samples is unestimable and returns NaN
     - This function shares its implementation with ``shesha.sim.rdm_similarity``
     """
-    validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
-    validate_ci(ci)
-    X = as_2d_array(X, "X")
-    Y = as_2d_array(Y, "Y")
-    validate_paired_samples(X, Y)
-
-    validate_return_type(return_type)
-    if return_type == "result":
-        estimate = rdm_similarity(X, Y, method=method, metric=metric, nan_policy=nan_policy)
-        return paired_rdm_result(
-            "rdm_similarity",
-            estimate,
-            X,
-            Y,
-            metric=metric,
-            method=method,
-            nan_policy=nan_policy,
-            n_bootstrap_ci=n_bootstrap_ci,
-            ci=ci,
-            seed=seed,
-            drift=False,
-        )
-
-    if n_bootstrap_ci is not None:
-        return bootstrap_ci_two_sample(
-            rdm_similarity,
-            n_bootstrap_ci,
-            ci,
-            seed,
-            X,
-            Y,
-            method=method,
-            metric=metric,
-            nan_policy=nan_policy,
-        )
-    return rdm_similarity_impl(X, Y, metric=metric, method=method, nan_policy=nan_policy)
+    return paired_rdm_estimator(
+        "rdm_similarity", X, Y, metric, method, n_bootstrap_ci, ci, seed, nan_policy, return_type
+    )
 
 
 def rdm_drift(
@@ -1696,47 +1656,9 @@ def rdm_drift(
     --------
     rdm_similarity : The inverse metric (similarity instead of drift)
     """
-    validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
-    validate_ci(ci)
-    X = as_2d_array(X, "X")
-    Y = as_2d_array(Y, "Y")
-    validate_paired_samples(X, Y)
-
-    validate_return_type(return_type)
-    if return_type == "result":
-        estimate = rdm_drift(X, Y, method=method, metric=metric, nan_policy=nan_policy)
-        return paired_rdm_result(
-            "rdm_drift",
-            estimate,
-            X,
-            Y,
-            metric=metric,
-            method=method,
-            nan_policy=nan_policy,
-            n_bootstrap_ci=n_bootstrap_ci,
-            ci=ci,
-            seed=seed,
-            drift=True,
-        )
-
-    if n_bootstrap_ci is not None:
-        return bootstrap_ci_two_sample(
-            rdm_drift,
-            n_bootstrap_ci,
-            ci,
-            seed,
-            X,
-            Y,
-            method=method,
-            metric=metric,
-            nan_policy=nan_policy,
-        )
-    similarity = rdm_similarity(X, Y, method=method, metric=metric, nan_policy=nan_policy)
-
-    if np.isnan(similarity):
-        return np.nan
-
-    return 1.0 - similarity
+    return paired_rdm_estimator(
+        "rdm_drift", X, Y, metric, method, n_bootstrap_ci, ci, seed, nan_policy, return_type
+    )
 
 
 # =============================================================================

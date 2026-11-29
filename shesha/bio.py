@@ -16,7 +16,8 @@ try:
 except ImportError:
     from typing_extensions import Literal
 
-from ._result import StabilityResult, bootstrap_result, validate_return_type
+from ._resample import data_interval_result
+from ._result import StabilityResult, validate_return_type
 from ._utils import bootstrap_ci_bio
 from ._validate import (
     as_2d_array,
@@ -145,13 +146,10 @@ def perturbation_coherence(
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
+        return data_interval_result(
             perturbation_coherence,
             "perturbation_coherence",
-            (
-                X_control,
-                X_perturbed,
-            ),
+            (X_control, X_perturbed),
             {
                 "method": method,
                 "metric": metric,
@@ -162,7 +160,8 @@ def perturbation_coherence(
             },
             n_bootstrap_ci,
             ci,
-            bootstrap_unit="control and perturbed populations (resampled independently)",
+            resample="independent",
+            bounds=(-1.0, 1.0),
             monte_carlo_se=(
                 0.0 if max_samples is None or len(X_perturbed) <= max_samples else np.nan
             ),
@@ -399,18 +398,15 @@ def perturbation_effect_size(
     """
     validate_return_type(return_type)
     if return_type == "result":
-        return bootstrap_result(
+        return data_interval_result(
             perturbation_effect_size,
             "perturbation_effect_size",
-            (
-                X_control,
-                X_perturbed,
-            ),
+            (X_control, X_perturbed),
             {"metric": metric, "seed": seed},
             n_bootstrap_ci,
             ci,
-            bootstrap_unit="control and perturbed populations (resampled independently)",
-            monte_carlo_se=0.0,
+            resample="independent",
+            bounds=(0.0, np.inf),
         )
 
     X_control = np.asarray(X_control, dtype=np.float64)

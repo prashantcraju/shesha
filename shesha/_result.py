@@ -2,12 +2,13 @@
 Structured estimator results.
 
 ``StabilityResult`` separates the full-data point estimate from dataset
-(bootstrap) uncertainty and from Monte Carlo variability across random
-partitions, and records the configuration needed to reconstruct a result.
+(observation-resampling) uncertainty and from Monte Carlo variability across
+random partitions, and records the configuration needed to reconstruct a
+result.
 """
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
@@ -25,23 +26,28 @@ class StabilityResult:
         Point estimate computed on the full (possibly subsampled) input. This
         is never the mean of bootstrap replicates.
     data_ci_low, data_ci_high : float
-        Percentile bootstrap interval over observations. ``NaN`` when no
-        bootstrap was requested.
+        Data-uncertainty interval over observations. RDM-based estimators use
+        an observation bootstrap that drops pairs referring to the same
+        observation twice; other metrics use half-samples drawn without
+        replacement (``metadata['interval_method']``). ``NaN`` when no
+        interval was requested.
     ci_level : float or None
         Confidence level of the data interval.
     partition_sd : float
-        Standard deviation of per-split scores (random feature partitions).
-        ``NaN`` for estimators without random partitions.
+        Standard deviation of per-split scores across random feature
+        partitions (feature-coordinate variability). It does not shrink with
+        more splits. ``NaN`` for estimators without random partitions.
     monte_carlo_se : float
         Monte Carlo standard error of ``estimate`` from the finite number of
-        partitions (``partition_sd / sqrt(n_valid_splits)``). ``0.0`` for
-        deterministic estimators; NaN when an estimator's internal random
-        subsampling is not summarized.
+        partitions (``partition_sd / sqrt(n_valid_splits)``). It shrinks with
+        more splits. ``0.0`` for deterministic estimators; NaN when an
+        estimator's internal random subsampling is not summarized.
     n_valid_splits : int or None
         Number of partitions that produced a finite score. ``None`` when the
         estimator has no partitions.
     n_bootstraps : int
-        Number of bootstrap replicates that produced a finite score.
+        Number of resamples (bootstrap or half-sample) that produced a finite
+        score.
     component_scores : tuple of float
         Per-split scores (``feature_split``) or per-anchor scores
         (``anchor_profile_stability``).
@@ -130,58 +136,6 @@ def bootstrap_summary(
     if skipped:
         notes = (f"{skipped} of {n_requested} bootstrap resamples were unestimable and skipped.",)
     return low, high, ci, notes
-
-
-def bootstrap_result(
-    func: Callable,
-    estimator: str,
-    args: tuple,
-    kwargs: Dict[str, Any],
-    n_bootstrap_ci: Optional[int],
-    ci: float,
-    *,
-    bootstrap_unit: str,
-    monte_carlo_se: float = 0.0,
-) -> StabilityResult:
-    """
-    Structured result for a metric with a float return and a dict bootstrap.
-
-    ``func(*args, **kwargs)`` gives the full-data estimate. When requested, the
-    data interval comes from ``func``'s own bootstrap. ``monte_carlo_se`` is
-    0.0 for deterministic metrics and NaN when internal random subsampling
-    makes it unestimated.
-    """
-    estimate = float(func(*args, **kwargs))
-    notes = ()
-    ci_low = ci_high = np.nan
-    n_bootstraps = 0
-    if n_bootstrap_ci is not None:
-        boot = func(*args, n_bootstrap_ci=n_bootstrap_ci, ci=ci, **kwargs)
-        if not isinstance(boot, dict):
-            # The metric returned NaN before bootstrapping (unestimable input).
-            boot = {"ci_low": np.nan, "ci_high": np.nan, "n_bootstraps": 0}
-        ci_low, ci_high, n_bootstraps = boot["ci_low"], boot["ci_high"], boot["n_bootstraps"]
-        if n_bootstraps < n_bootstrap_ci:
-            notes = (
-                f"{n_bootstrap_ci - n_bootstraps} of {n_bootstrap_ci} bootstrap resamples "
-                "were unestimable and skipped.",
-            )
-    metadata = result_metadata(
-        estimator,
-        input_shapes=[list(np.shape(arg)) for arg in args],
-        bootstrap_unit=bootstrap_unit,
-        **kwargs,
-    )
-    return StabilityResult(
-        estimate=estimate,
-        data_ci_low=ci_low,
-        data_ci_high=ci_high,
-        ci_level=ci if n_bootstrap_ci is not None else None,
-        monte_carlo_se=monte_carlo_se,
-        n_bootstraps=n_bootstraps,
-        warnings=notes,
-        metadata=metadata,
-    )
 
 
 def result_metadata(estimator: str, **config) -> Dict[str, Any]:
