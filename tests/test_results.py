@@ -32,7 +32,12 @@ def _populations(seed=0):
     return X_ctrl, X_ctrl + 1.0 + 0.3 * rng.standard_normal((60, 10))
 
 
+def _single(seed=0):
+    return (np.random.default_rng(seed).standard_normal((80, 12)),)
+
+
 CASES = [
+    ("participation_ratio", shesha.participation_ratio, _single, {}),
     ("variance_ratio", shesha.variance_ratio, _labeled, {}),
     ("supervised_alignment", shesha.supervised_alignment, _labeled, {"seed": 1}),
     (

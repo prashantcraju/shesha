@@ -38,6 +38,11 @@ Drift metrics
 .. autofunction:: shesha.rdm_similarity
 .. autofunction:: shesha.rdm_drift
 
+Dimensionality
+--------------
+
+.. autofunction:: shesha.participation_ratio
+
 Utilities
 ---------
 

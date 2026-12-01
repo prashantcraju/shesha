@@ -62,6 +62,23 @@ The older dictionary return (``n_bootstrap_ci`` without ``return_type``)
 is unchanged; its ``mean`` key is the mean of bootstrap replicates, not the
 full-data estimate. See :doc:`bootstrap_ci`.
 
+Participation ratio
+-------------------
+
+:func:`shesha.participation_ratio` measures effective linear dimensionality
+(Gao et al., 2017): ``(sum λ)^2 / sum λ^2`` over the covariance eigenvalues.
+It is 1 when one direction carries all variance and ``k`` when variance is
+spread evenly over ``k`` directions. It is rotation-invariant, so it
+complements the coordinate-axis view of ``feature_split``.
+
+.. code-block:: python
+
+   pr = shesha.participation_ratio(X)
+   result = shesha.participation_ratio(X, n_bootstrap_ci=500, seed=320, return_type="result")
+
+The sample estimate is biased downward when the number of samples is small
+relative to the dimensionality, so compare values at matched sample sizes.
+
 Deprecated: sample split and anchor stability
 ---------------------------------------------
 

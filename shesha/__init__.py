@@ -40,6 +40,8 @@ from .core import (
     # Unsupervised variants
     feature_split,
     lda_stability,
+    # Dimensionality
+    participation_ratio,
     rdm_drift,
     # Drift metrics
     rdm_similarity,
@@ -86,6 +88,7 @@ __all__ = [
     "lda_stability",
     "rdm_similarity",
     "rdm_drift",
+    "participation_ratio",
     "compute_rdm",
     "bio",
     "diagnostics",

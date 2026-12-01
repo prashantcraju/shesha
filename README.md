@@ -46,8 +46,6 @@ print(f"Feature-split stability: {stability:.3f}")
 For the full API reference, installation guide, and usage examples, see the [documentation](https://shesha-geometry.readthedocs.io/en/latest/).
 
 ## Known limitations
-
-- `feature_split` measures **coordinate-axis redundancy**, not basis-invariant geometry. Orthogonal rotations can change the score while leaving pairwise Euclidean RDMs unchanged. See [What Shesha does not establish](https://shesha-geometry.readthedocs.io/en/latest/guide/caveats.html).
 - `sample_split` and `anchor_stability` correlate unmatched distance entries and are deprecated. Their outputs must not be used for scientific inference. Use `replicate_stability` and `anchor_profile_stability` with matched replicates instead.
 - Data intervals are calibrated only to first order. Use `return_type="result"`: its intervals never repeat observations. The legacy dictionary returned by `n_bootstrap_ci` alone resamples with replacement and sits too high for similarity metrics. Estimators whose bias shrinks slower than 1/n (for example Procrustes with many features per observation) can still undercover. Check with `shesha.subsample_convergence`. See [Sources of uncertainty](https://shesha-geometry.readthedocs.io/en/latest/guide/uncertainty.html).
 
