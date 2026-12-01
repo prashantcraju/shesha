@@ -77,6 +77,8 @@ __all__ = [
     # Drift metrics
     "rdm_similarity",
     "rdm_drift",
+    # Dimensionality
+    "participation_ratio",
     # Utilities
     "compute_rdm",
 ]
@@ -1659,6 +1661,108 @@ def rdm_drift(
     return paired_rdm_estimator(
         "rdm_drift", X, Y, metric, method, n_bootstrap_ci, ci, seed, nan_policy, return_type
     )
+
+
+# =============================================================================
+# Dimensionality
+# =============================================================================
+
+
+def participation_ratio(
+    X: np.ndarray,
+    center: bool = True,
+    n_bootstrap_ci: Optional[int] = None,
+    ci: float = 0.95,
+    seed: Optional[int] = None,
+    return_type: Literal["float", "result"] = "float",
+) -> Union[float, dict, StabilityResult]:
+    """
+    Participation ratio: effective linear dimensionality of a representation.
+
+    ``PR = (sum_i lambda_i)^2 / sum_i lambda_i^2``, where ``lambda_i`` are the
+    eigenvalues of the feature covariance matrix (Gao et al., 2017). PR equals
+    ``k`` when variance is spread evenly over ``k`` orthogonal directions and
+    approaches 1 when a single direction dominates. Unlike ``feature_split``,
+    it is invariant to rotations and to isotropic rescaling of ``X``.
+
+    Parameters
+    ----------
+    X : np.ndarray
+        Data matrix of shape (n_samples, n_features).
+    center : bool, default=True
+        Subtract the feature means before computing the spectrum (covariance).
+        If False, the spectrum of the uncentered second-moment matrix is used.
+    n_bootstrap_ci : int, optional
+        If provided, compute bootstrap confidence interval by resampling
+        the input data this many times.
+    ci : float, default=0.95
+        Confidence level for the interval.
+    seed : int, optional
+        Random seed for bootstrap reproducibility.
+    return_type : {'float', 'result'}, default='float'
+        ``'result'`` returns a :class:`~shesha.StabilityResult` with the
+        full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
+        interval.
+
+    Returns
+    -------
+    float or dict
+        If n_bootstrap_ci is None: participation ratio.
+        Range: [1, rank(X)], at most min(n_samples - 1, n_features) when
+        ``center=True``. NaN if ``X`` has zero variance or fewer than 2 samples.
+        If n_bootstrap_ci is set: dict with keys 'mean', 'ci_low', 'ci_high',
+        'std', 'n_bootstraps', 'ci_level'.
+
+    Notes
+    -----
+    The sample PR is biased downward when ``n_samples`` is not large relative
+    to the true dimensionality, because the sample spectrum is more uneven
+    than the population spectrum. Compare PR only across representations
+    estimated from the same number of samples, or check convergence with
+    :func:`shesha.subsample_convergence`.
+
+    References
+    ----------
+    Gao, P., Trautmann, E., Yu, B., Santhanam, G., Ryu, S., Shenoy, K., &
+    Ganguli, S. (2017). A theory of multineuronal dimensionality, dynamics
+    and measurement. bioRxiv 214262.
+
+    Examples
+    --------
+    >>> X = np.random.randn(500, 768)
+    >>> pr = participation_ratio(X)
+    """
+    validate_return_type(return_type)
+    if return_type == "result":
+        X_arr = as_2d_array(X, "X")
+        rank_cap = min(X_arr.shape[0] - int(center), X_arr.shape[1])
+        return data_interval_result(
+            participation_ratio,
+            "participation_ratio",
+            (X_arr,),
+            {"center": center, "seed": seed},
+            n_bootstrap_ci,
+            ci,
+            bounds=(1.0, float(max(rank_cap, 1))),
+        )
+
+    validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
+    validate_ci(ci)
+    X = as_2d_array(X, "X")
+    if X.shape[0] < 2:
+        return np.nan
+
+    if n_bootstrap_ci is not None:
+        return bootstrap_ci(participation_ratio, n_bootstrap_ci, ci, seed, X, center=center)
+
+    scale = np.sum(X**2)
+    if center:
+        X = X - np.mean(X, axis=0)
+    eigvals = np.linalg.svd(X, compute_uv=False) ** 2
+    total = np.sum(eigvals)
+    if total <= EPS * scale:
+        return np.nan
+    return float(total**2 / np.sum(eigvals**2))
 
 
 # =============================================================================

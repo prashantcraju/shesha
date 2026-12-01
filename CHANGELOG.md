@@ -8,6 +8,14 @@ No unreleased changes.
 
 ---
 
+## [0.3.2] - 2026-11-30
+
+### Added
+
+- `shesha.participation_ratio(X, center=True, n_bootstrap_ci=None, ci=0.95, seed=None, return_type="float")`: effective linear dimensionality `(sum λ)^2 / sum λ^2` over the eigenvalues of the feature covariance (Gao et al., 2017). It ranges from 1 (one dominant direction) to the rank of `X`, is invariant to rotation and isotropic scaling, and returns NaN for zero-variance input or fewer than 2 samples. `return_type="result"` gives a half-sample data interval clipped to `[1, rank cap]`. Documented in `guide/unsupervised` and `api/core`.
+
+---
+
 ## [0.3.1] - 2026-11-28
 
 Sampling-calibration release. Point estimates are unchanged except for `sim.cka_debiased` (see **Fixed**). Data intervals in `StabilityResult` for CKA, Procrustes, the supervised metrics, and the bio metrics now use a new method.
