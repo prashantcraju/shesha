@@ -44,4 +44,58 @@ If you use the ``shesha.bio`` module, please also cite:
      year = {2026}
    }
 
+Established methods
+-------------------
+
+Shesha also implements methods introduced by other authors. If you use them,
+please cite the original work.
+
+Representational dissimilarity matrices and RSA (``compute_rdm``,
+``rdm_similarity``, ``rdm_drift``, ``sim.rdm_similarity``):
+
+.. code-block:: bibtex
+
+   @article{Kriegeskorte2008,
+     title = {Representational similarity analysis – connecting the branches of systems neuroscience},
+     DOI = {10.3389/neuro.06.004.2008},
+     journal = {Frontiers in Systems Neuroscience},
+     author = {Kriegeskorte, Nikolaus and Mur, Marieke and Bandettini, Peter},
+     ISSN = {1662-5137},
+     year = {2008}
+   }
+
+Centered kernel alignment (``sim.cka``, ``sim.cka_linear``, ``sim.cka_debiased``):
+
+.. code-block:: bibtex
+
+   @inproceedings{Kornblith2019,
+     title = {Similarity of Neural Network Representations Revisited},
+     author = {Kornblith, Simon and Norouzi, Mohammad and Lee, Honglak and Hinton, Geoffrey},
+     booktitle = {Proceedings of the 36th International Conference on Machine Learning},
+     pages = {3519--3529},
+     year = {2019},
+     editor = {Chaudhuri, Kamalika and Salakhutdinov, Ruslan},
+     volume = {97},
+     series = {Proceedings of Machine Learning Research},
+     month = {09--15 Jun},
+     publisher = {PMLR},
+     pdf = {http://proceedings.mlr.press/v97/kornblith19a/kornblith19a.pdf},
+     url = {https://proceedings.mlr.press/v97/kornblith19a.html}
+   }
+
+Participation ratio (``participation_ratio``):
+
+.. code-block:: bibtex
+
+   @article{Gao2017,
+     title = {A theory of multineuronal dimensionality, dynamics and measurement},
+     url = {http://dx.doi.org/10.1101/214262},
+     DOI = {10.1101/214262},
+     publisher = {openRxiv},
+     author = {Gao, Peiran and Trautmann, Eric and Yu, Byron and Santhanam, Gopal and Ryu, Stephen and Shenoy, Krishna and Ganguli, Surya},
+     year = {2017},
+     journal = {bioRxiv},
+     month = nov
+   }
+
 DOI: `10.5281/zenodo.18227453 <https://doi.org/10.5281/zenodo.18227453>`_
