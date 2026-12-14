@@ -4,6 +4,12 @@ All notable changes to the `shesha` package will be documented in this file.
 
 ## [Unreleased]
 
+No unreleased changes.
+
+---
+
+## [0.3.3] - 2026-12-13
+
 ### Added
 
 - **Geometry profiles and null diagnostics (`shesha.profile`, #28)**:
