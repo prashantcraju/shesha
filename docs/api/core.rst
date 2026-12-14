@@ -37,6 +37,7 @@ Drift metrics
 
 .. autofunction:: shesha.rdm_similarity
 .. autofunction:: shesha.rdm_drift
+.. autofunction:: shesha.procrustes_disparity
 
 Dimensionality
 --------------

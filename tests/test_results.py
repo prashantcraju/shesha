@@ -49,6 +49,7 @@ CASES = [
     ("lda_stability", shesha.lda_stability, _labeled, {"n_bootstrap": 5, "seed": 1}),
     ("rdm_similarity", shesha.rdm_similarity, _paired, {}),
     ("rdm_drift", shesha.rdm_drift, _paired, {}),
+    ("procrustes_disparity", shesha.procrustes_disparity, _paired, {}),
     ("cka_linear", sim.cka_linear, _paired, {}),
     ("cka_debiased", sim.cka_debiased, _paired, {}),
     ("cka", sim.cka, _paired, {"debiased": True}),

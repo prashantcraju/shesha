@@ -102,7 +102,7 @@ Effective rank (``spectral_profile``):
 
 .. code-block:: bibtex
 
-   @inproceedings{roy2007,
+   @inproceedings{Roy2007,
      author = {Roy, Olivier and Vetterli, Martin},
      booktitle = {2007 15th European Signal Processing Conference},
      title = {The effective rank: A measure of effective dimensionality},
@@ -133,6 +133,30 @@ Haar-random orthogonal matrices (``rotation_profile``) and exact Monte Carlo per
      pages = {Article 39},
      year = {2010},
      doi = {10.2202/1544-6115.1585}
+   }
+
+Orthogonal Procrustes alignment and shape metrics (``procrustes_disparity``, ``sim.procrustes_similarity``, ``sim.procrustes_disparity``):
+
+.. code-block:: bibtex
+
+   @article{Schonemann1966,
+     title = {A generalized solution of the orthogonal {Procrustes} problem},
+     author = {Sch{\"o}nemann, Peter H.},
+     journal = {Psychometrika},
+     volume = {31},
+     number = {1},
+     pages = {1--10},
+     year = {1966},
+     doi = {10.1007/BF02289451}
+   }
+
+   @inproceedings{Williams2021,
+     title = {Generalized Shape Metrics on Neural Representations},
+     author = {Williams, Alex H. and Kunz, Erin and Kornblith, Simon and Linderman, Scott W.},
+     booktitle = {Advances in Neural Information Processing Systems},
+     volume = {34},
+     pages = {4738--4750},
+     year = {2021}
    }
 
 DOI: `10.5281/zenodo.18227453 <https://doi.org/10.5281/zenodo.18227453>`_

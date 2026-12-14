@@ -4,7 +4,9 @@ All notable changes to the `shesha` package will be documented in this file.
 
 ## [Unreleased]
 
-No unreleased changes.
+### Added
+
+- `shesha.procrustes_disparity(X, Y, center=True, scale=True, n_bootstrap_ci=None, ci=0.95, seed=None, return_type="float", verbose=False)` (#2): orthogonal Procrustes residual Frobenius norm `||X_tilde - Y_tilde @ R||_F` after optimal alignment (Schönemann, 1966; Williams et al., 2021), exported in `shesha.core`, top-level `shesha`, and `shesha.sim`. Supports different feature dimensions via zero-padding, positional `pandas.DataFrame` inputs, legacy bootstrap CI dicts, and half-sample `StabilityResult` intervals (`return_type="result"`). Range is `[0, sqrt(2)]` when `scale=True` (satisfying `sim.procrustes_similarity(X, Y) == 1 - d**2 / 2` on same-shape inputs) and `[0, inf)` when `scale=False`.
 
 ---
 
