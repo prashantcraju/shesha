@@ -43,6 +43,7 @@ representations via self-consistency of Representational Dissimilarity Matrices 
    api/bio
    api/sim
    api/diagnostics
+   api/report
 
 .. toctree::
    :maxdepth: 1

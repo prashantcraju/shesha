@@ -121,6 +121,26 @@ dependence is destroyed:
    null = shesha.feature_permutation_null(X, n_permutations=100, n_splits=30, seed=320)
    print(f"observed={null.observed:.3f}, null={null.null_mean:.3f}, p={null.p_value:.4f}")
 
+Diagnostic report
+-----------------
+
+To run a coordinated suite of metrics in a single call, use
+:func:`shesha.diagnostic_report`. By default it computes ``feature_split``,
+``spectral_profile``, ``rotation_profile``, and ``feature_permutation_null``
+on ``X``, automatically adds supervised metrics when labels ``y`` are provided,
+and automatically adds paired similarity and drift metrics when a comparison
+representation ``Y`` is provided:
+
+.. code-block:: python
+
+   report = shesha.diagnostic_report(X, y=y, Y=Y, seed=320)
+   print(report.summary())
+   df = report.to_dataframe()
+
+Pass ``methods="fast"`` to skip the rotation and permutation sweeps,
+``include_convergence=True`` (or ``methods="all"``) to include
+:func:`shesha.subsample_convergence`, or an explicit list of method names.
+
 Pandas DataFrames
 -----------------
 

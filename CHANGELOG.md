@@ -4,7 +4,9 @@ All notable changes to the `shesha` package will be documented in this file.
 
 ## [Unreleased]
 
-No unreleased changes.
+### Added
+
+- **Diagnostic report (`shesha.report`, #27)**: `shesha.diagnostic_report(X, y=None, Y=None, *, methods=None, include_convergence=False, ...)` -> `DiagnosticReport`. Runs a coordinated multi-method suite in one call: defaults to `feature_split`, `spectral_profile`, `rotation_profile`, and `feature_permutation_null` on `X`, automatically adds supervised metrics (`variance_ratio`, `supervised_alignment`, `class_separation_ratio`, and binary `lda_stability`) when `y` is passed, and automatically adds paired comparison metrics (`rdm_similarity`, `rdm_drift`, `cka_linear`, `cka_debiased`, and same-shape `procrustes_similarity`) when `Y` is passed. Supports `methods="fast"`, `methods="all"`, explicit method lists, `method_kwargs` overrides, `n_bootstrap_ci`, positional `pandas.DataFrame` / `Series` inputs, and `DiagnosticReport.summary()`, `.to_dataframe()`, `.to_dict()`, and aggregated `.warnings`.
 
 ---
 
