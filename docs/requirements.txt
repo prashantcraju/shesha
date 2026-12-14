@@ -4,3 +4,4 @@ myst-parser>=3.0
 sphinx-autodoc-typehints>=2.0
 numpy>=1.20
 scipy>=1.7
+pandas>=1.3

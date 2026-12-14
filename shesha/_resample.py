@@ -13,12 +13,14 @@ delete-d jackknife with d = n/2). Spread is rescaled by ``sqrt(m / (n - m))``
 removes finite-sample bias of order 1/n from the interval.
 """
 
+import time
 from typing import Callable, Optional, Sequence, Tuple
 
 import numpy as np
 
 from ._result import StabilityResult, percentile_interval, result_metadata
-from ._validate import validate_ci, validate_positive_int
+from ._utils import report_progress
+from ._validate import as_resample_array, validate_bool, validate_ci, validate_positive_int
 
 RESAMPLE_SCHEMES = ("paired", "independent")
 HALF = 0.5
@@ -83,20 +85,25 @@ def subsample_scores(
     resample: str = "paired",
     strata: Optional[np.ndarray] = None,
     skip_value_errors: bool = False,
+    verbose: bool = False,
+    progress_label: str = "bootstrap",
 ) -> list:
     """Finite values of ``func`` on ``n_resamples`` subsamples of ``arrays``."""
     n_rows = [array.shape[0] for array in arrays]
+    start = time.perf_counter()
     scores = []
-    for _ in range(n_resamples):
+    for step in range(1, n_resamples + 1):
         rows = draw_subsample(rng, n_rows, fraction, resample, strata)
         try:
             score = float(func(*(a[r] for a, r in zip(arrays, rows)), **kwargs))
         except ValueError:
             if not skip_value_errors:
                 raise
+            report_progress(step, n_resamples, start, label=progress_label, verbose=verbose)
             continue
         if np.isfinite(score):
             scores.append(score)
+        report_progress(step, n_resamples, start, label=progress_label, verbose=verbose)
     return scores
 
 
@@ -135,6 +142,7 @@ def data_interval_result(
     bounds: Tuple[float, float] = UNBOUNDED,
     skip_value_errors: bool = False,
     monte_carlo_se: float = 0.0,
+    verbose: bool = False,
 ) -> StabilityResult:
     """
     Structured result for a metric with a float return.
@@ -149,8 +157,9 @@ def data_interval_result(
     """
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
     validate_ci(ci)
+    validate_bool(verbose, "verbose")
     estimate = float(func(*args, **kwargs))
-    arrays = [np.asarray(arg) for arg in args]
+    arrays = [as_resample_array(arg) for arg in args]
     strata = arrays[strata_arg] if strata_arg is not None else None
     m, n = subsample_size([a.shape[0] for a in arrays], HALF, resample, strata)
 
@@ -166,6 +175,8 @@ def data_interval_result(
             resample,
             strata,
             skip_value_errors,
+            verbose=verbose,
+            progress_label="bootstrap",
         )
     ci_low, ci_high = reflected_interval(estimate, scores, ci, jackknife_scale(m, n), bounds)
     notes = ()

@@ -15,7 +15,12 @@ the same relational structure is recoverable from random feature halves.
 That is a narrower claim than "the representation is geometrically robust":
 
 * It is **coordinate-basis dependent**. An orthogonal rotation can change
-  the score even when pairwise Euclidean geometry is unchanged.
+  the score even when pairwise Euclidean geometry is unchanged. Use
+  :func:`shesha.rotation_profile` to measure how much the score shifts under
+  random orthogonal rotations, :func:`shesha.spectral_profile` to inspect
+  rotation-invariant linear dimensionality and top-PC concentration, and
+  :func:`shesha.feature_permutation_null` to test whether consistency exceeds
+  a structure-destroying column-permutation null.
 * It does **not** measure basis-invariant geometric robustness.
 * It does **not** measure information retention, latent-feature
   recoverability, or functional preservation.

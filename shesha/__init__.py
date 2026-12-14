@@ -30,7 +30,7 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 
-from . import bio, diagnostics, replicate, sim
+from . import bio, diagnostics, profile, replicate, sim
 from ._result import StabilityResult
 from .core import (
     anchor_stability,
@@ -53,6 +53,14 @@ from .core import (
     variance_ratio,
 )
 from .diagnostics import SubsampleDiagnostic, subsample_convergence
+from .profile import (
+    PermutationNullResult,
+    RotationProfile,
+    SpectralProfile,
+    feature_permutation_null,
+    rotation_profile,
+    spectral_profile,
+)
 from .replicate import anchor_profile_stability, replicate_stability
 
 
@@ -89,9 +97,16 @@ __all__ = [
     "rdm_similarity",
     "rdm_drift",
     "participation_ratio",
+    "spectral_profile",
+    "SpectralProfile",
+    "rotation_profile",
+    "RotationProfile",
+    "feature_permutation_null",
+    "PermutationNullResult",
     "compute_rdm",
     "bio",
     "diagnostics",
+    "profile",
     "replicate",
     "sim",
 ]

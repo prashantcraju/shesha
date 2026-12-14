@@ -29,7 +29,7 @@ from ._resample import (
     validate_resample,
 )
 from ._result import _same_value, result_metadata
-from ._validate import validate_positive_int
+from ._validate import as_label_array, as_resample_array, validate_bool, validate_positive_int
 
 __all__ = ["subsample_convergence", "SubsampleDiagnostic"]
 
@@ -138,6 +138,7 @@ def subsample_convergence(
     resample: str = "paired",
     stratify=None,
     resample_seed: Optional[int] = None,
+    verbose: bool = False,
     **kwargs,
 ) -> SubsampleDiagnostic:
     """
@@ -169,7 +170,7 @@ def subsample_convergence(
     func : callable
         Metric that returns a float, for example ``shesha.sim.cka`` or
         ``shesha.feature_split``.
-    *arrays : array-like
+    *arrays : array-like or pandas.DataFrame
         Positional inputs of ``func``; rows are observations.
     fractions : sequence of float, default=(0.25, 0.5, 0.75)
         Subsample fractions ``m / n`` in (0, 1).
@@ -183,6 +184,8 @@ def subsample_convergence(
         Labels for stratified paired subsamples, typically ``y``.
     resample_seed : int, optional
         Seed for drawing subsamples. Defaults to ``kwargs['seed']``.
+    verbose : bool, default=False
+        If True, print periodic progress updates for each subsample fraction.
     **kwargs
         Passed to ``func`` unchanged on every call.
 
@@ -203,6 +206,7 @@ def subsample_convergence(
     fractions = _validate_fractions(fractions)
     validate_positive_int(n_resamples, "n_resamples", minimum=2)
     validate_resample(resample)
+    validate_bool(verbose, "verbose")
     arrays, strata = _prepare_arrays(arrays, resample, stratify)
 
     estimate, monte_carlo_se, n_splits = _full_estimate(func, arrays, kwargs)
@@ -210,7 +214,7 @@ def subsample_convergence(
     rng = outer_rng(seed)
     n_rows = [a.shape[0] for a in arrays]
     rows = [
-        _fraction_summary(func, arrays, kwargs, f, n_resamples, rng, resample, strata)
+        _fraction_summary(func, arrays, kwargs, f, n_resamples, rng, resample, strata, verbose)
         for f in fractions
     ]
     sizes, means, sds, ses, mc_ses, valid = (tuple(column) for column in zip(*rows))
@@ -287,16 +291,14 @@ def _validate_fractions(fractions) -> Tuple[float, ...]:
 def _prepare_arrays(arrays, resample, stratify):
     if not arrays:
         raise ValueError("subsample_convergence requires at least one input array")
-    arrays = [np.asarray(a) for a in arrays]
+    arrays = [as_resample_array(a) for a in arrays]
     if resample == "paired" and len({a.shape[0] for a in arrays}) > 1:
         raise ValueError("Paired subsampling requires inputs with the same number of rows")
     if stratify is None:
         return arrays, None
     if resample != "paired":
         raise ValueError("stratify requires resample='paired'")
-    strata = np.asarray(stratify)
-    if strata.ndim != 1 or strata.shape[0] != arrays[0].shape[0]:
-        raise ValueError("stratify must be 1-D with one label per row")
+    strata = as_label_array(stratify, arrays[0].shape[0], "stratify")
     return arrays, strata
 
 
@@ -312,12 +314,24 @@ def _full_estimate(func, arrays, kwargs) -> Tuple[float, float, Optional[int]]:
     return float(func(*arrays, **kwargs)), np.nan, None
 
 
-def _fraction_summary(func, arrays, kwargs, fraction, n_resamples, rng, resample, strata):
+def _fraction_summary(
+    func, arrays, kwargs, fraction, n_resamples, rng, resample, strata, verbose=False
+):
     m, n = subsample_size([a.shape[0] for a in arrays], fraction, resample, strata)
     if m < 1:
         raise ValueError(f"fraction {fraction:g} leaves no observations in a subsample")
     scores = subsample_scores(
-        func, arrays, kwargs, fraction, n_resamples, rng, resample, strata, skip_value_errors=True
+        func,
+        arrays,
+        kwargs,
+        fraction,
+        n_resamples,
+        rng,
+        resample,
+        strata,
+        skip_value_errors=True,
+        verbose=verbose,
+        progress_label=f"subsample f={fraction:g}",
     )
     if len(scores) < 2:
         return m, np.nan, np.nan, np.nan, np.nan, len(scores)

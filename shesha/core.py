@@ -5,8 +5,9 @@ Core implementations of Shesha variants for measuring geometric stability
 of high-dimensional representations.
 """
 
+import time
 import warnings
-from typing import List, Optional, Union
+from typing import List, Optional, Tuple, Union
 
 import numpy as np
 from scipy.spatial.distance import cdist, pdist
@@ -29,11 +30,13 @@ from ._result import (
     result_metadata,
     validate_return_type,
 )
-from ._utils import bootstrap_ci
+from ._utils import bootstrap_ci, report_progress
 from ._validate import (
+    ArrayLike2D,
     apply_nan_policy,
     as_2d_array,
     as_label_array,
+    validate_bool,
     validate_ci,
     validate_class_counts,
     validate_fraction,
@@ -92,7 +95,7 @@ EPS = 1e-12
 
 
 def compute_rdm(
-    X: np.ndarray,
+    X: ArrayLike2D,
     metric: Literal["cosine", "correlation", "euclidean"] = "cosine",
     normalize: bool = True,
     nan_policy: Literal["raise", "omit", "propagate", "replace"] = "raise",
@@ -102,7 +105,7 @@ def compute_rdm(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         Data matrix of shape (n_samples, n_features).
     metric : str
         Distance metric: 'cosine', 'correlation', or 'euclidean'.
@@ -128,7 +131,7 @@ def compute_rdm(
 
 
 def feature_split(
-    X: Union[np.ndarray, List[np.ndarray]],
+    X: Union[ArrayLike2D, List[ArrayLike2D]],
     n_splits: int = 30,
     metric: Literal["cosine", "correlation"] = "cosine",
     seed: Optional[int] = None,
@@ -140,6 +143,7 @@ def feature_split(
     return_type: Literal["float", "result"] = "float",
     target_mc_se: Optional[float] = None,
     max_splits: Optional[int] = None,
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult, List]:
     """
     Feature-Split Shesha: measures coordinate-axis redundancy.
@@ -151,10 +155,10 @@ def feature_split(
 
     Parameters
     ----------
-    X : np.ndarray or list of np.ndarray
+    X : np.ndarray, pd.DataFrame, or list of them
         Data matrix of shape (n_samples, n_features), or a list of such matrices
         for batch evaluation. When a list is passed, returns a list of results
-        in the same order.
+        in the same order. DataFrames are converted positionally.
     n_splits : int
         Number of random feature partitions to average over. With
         ``target_mc_se``, the minimum number of partitions.
@@ -195,6 +199,9 @@ def feature_split(
     max_splits : int, optional
         Upper bound on partitions when ``target_mc_se`` is set. Defaults to
         ``max(n_splits, 500)``.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -261,6 +268,7 @@ def feature_split(
         "return_type": return_type,
         "target_mc_se": target_mc_se,
         "max_splits": max_splits,
+        "verbose": verbose,
     }
     if isinstance(X, list):
         return [_feature_split_single(array, **options) for array in X]
@@ -268,7 +276,7 @@ def feature_split(
 
 
 def _feature_split_single(
-    X: np.ndarray,
+    X: ArrayLike2D,
     n_splits: int,
     metric: str,
     seed: Optional[int],
@@ -280,6 +288,7 @@ def _feature_split_single(
     return_type: str,
     target_mc_se: Optional[float],
     max_splits: Optional[int],
+    verbose: bool,
 ) -> Union[float, dict, StabilityResult]:
     """Validate and dispatch a single feature-split input."""
     validate_positive_int(n_splits, "n_splits")
@@ -289,13 +298,23 @@ def _feature_split_single(
     validate_ci(ci)
     validate_nan_policy(nan_policy)
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     convergence = _validate_convergence(n_splits, target_mc_se, max_splits)
 
     X = as_2d_array(X, "X")
 
     if return_type == "result":
         return _feature_split_stability_result(
-            X, n_splits, metric, seed, max_samples, n_bootstrap_ci, ci, nan_policy, convergence
+            X,
+            n_splits,
+            metric,
+            seed,
+            max_samples,
+            n_bootstrap_ci,
+            ci,
+            nan_policy,
+            convergence,
+            verbose=verbose,
         )
     if convergence is not None:
         if n_bootstrap_ci is not None:
@@ -314,6 +333,7 @@ def _feature_split_single(
             ci,
             seed,
             X,
+            verbose=verbose,
             n_splits=n_splits,
             metric=metric,
             seed=seed,
@@ -508,6 +528,7 @@ def _feature_split_stability_result(
     ci: float,
     nan_policy: str,
     convergence: Optional[tuple] = None,
+    verbose: bool = False,
 ) -> StabilityResult:
     """Feature-split estimate with partition and dataset uncertainty separated."""
     metadata = result_metadata(
@@ -547,7 +568,7 @@ def _feature_split_stability_result(
     boot_scores = []
     if n_bootstrap_ci is not None:
         boot_scores = _bootstrap_feature_split(
-            X, partitions, metric, nan_policy, n_bootstrap_ci, seed
+            X, partitions, metric, nan_policy, n_bootstrap_ci, seed, verbose=verbose
         )
     ci_low, ci_high, ci_level, boot_notes = bootstrap_summary(boot_scores, n_bootstrap_ci, ci)
     partition_sd = float(np.std(scores, ddof=1)) if len(scores) >= 2 else np.nan
@@ -586,24 +607,26 @@ def _partition_notes(scores, n_drawn, convergence, metadata) -> tuple:
     return notes
 
 
-def _bootstrap_feature_split(X, partitions, metric, nan_policy, n_bootstrap, seed):
+def _bootstrap_feature_split(X, partitions, metric, nan_policy, n_bootstrap, seed, verbose=False):
     """Observation bootstrap conditional on the full-data feature partitions."""
     rng = np.random.default_rng(np.random.SeedSequence(seed).spawn(1)[0])
     n_samples = X.shape[0]
     pairs = np.triu_indices(n_samples, k=1)
+    start = time.perf_counter()
     boot_scores = []
-    for _ in range(n_bootstrap):
+    for step in range(1, n_bootstrap + 1):
         rows = rng.choice(n_samples, n_samples, replace=True)
         scores, propagated = _score_feature_partitions(
             X, partitions, metric, nan_policy, rows=rows, pairs=pairs
         )
         if scores and not propagated:
             boot_scores.append(float(np.mean(scores)))
+        report_progress(step, n_bootstrap, start, verbose=verbose)
     return boot_scores
 
 
 def sample_split(
-    X: np.ndarray,
+    X: ArrayLike2D,
     n_splits: int = 30,
     subsample_fraction: float = 0.4,
     metric: Literal["cosine", "correlation"] = "cosine",
@@ -613,6 +636,7 @@ def sample_split(
     ci: float = 0.95,
     return_all_splits: bool = False,
     nan_policy: Literal["raise", "omit", "propagate", "replace"] = "raise",
+    verbose: bool = False,
 ) -> Union[float, dict]:
     """
     Sample-Split Shesha (deprecated; invalid estimand).
@@ -631,7 +655,7 @@ def sample_split(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         Data matrix of shape (n_samples, n_features).
     n_splits : int
         Number of bootstrap iterations.
@@ -656,6 +680,9 @@ def sample_split(
         How to handle undefined distances. ``omit`` drops pairs undefined in
         either RDM, ``propagate`` returns NaN, and ``replace`` fills them with
         1.0 and warns.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -682,6 +709,7 @@ def sample_split(
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
     validate_ci(ci)
     validate_nan_policy(nan_policy)
+    validate_bool(verbose, "verbose")
 
     if n_bootstrap_ci is not None and return_all_splits:
         raise ValueError("return_all_splits cannot be used with n_bootstrap_ci.")
@@ -695,6 +723,7 @@ def sample_split(
             ci,
             seed,
             X,
+            verbose=verbose,
             n_splits=n_splits,
             subsample_fraction=subsample_fraction,
             metric=metric,
@@ -776,7 +805,7 @@ def _sample_split_impl(
 
 
 def anchor_stability(
-    X: np.ndarray,
+    X: ArrayLike2D,
     n_splits: int = 30,
     n_anchors: int = 100,
     n_per_split: int = 200,
@@ -787,6 +816,7 @@ def anchor_stability(
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     nan_policy: Literal["raise", "omit", "propagate", "replace"] = "raise",
+    verbose: bool = False,
 ) -> Union[float, dict]:
     """
     Anchor-based Shesha (deprecated; invalid estimand).
@@ -806,7 +836,7 @@ def anchor_stability(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         Data matrix of shape (n_samples, n_features).
     n_splits : int
         Number of random splits.
@@ -832,6 +862,9 @@ def anchor_stability(
         How to handle undefined distances. ``omit`` drops pairs undefined in
         either RDM, ``propagate`` returns NaN, and ``replace`` fills them with
         1.0 and warns.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -850,6 +883,7 @@ def anchor_stability(
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
     validate_ci(ci)
     validate_nan_policy(nan_policy)
+    validate_bool(verbose, "verbose")
 
     X = as_2d_array(X, "X")
 
@@ -860,6 +894,7 @@ def anchor_stability(
             ci,
             seed,
             X,
+            verbose=verbose,
             n_splits=n_splits,
             n_anchors=n_anchors,
             n_per_split=n_per_split,
@@ -976,12 +1011,13 @@ def _score_legacy_anchor_split(
 
 
 def variance_ratio(
-    X: np.ndarray,
+    X: ArrayLike2D,
     y: np.ndarray,
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     seed: Optional[int] = None,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Variance Ratio Shesha: ratio of between-class to total variance.
@@ -992,9 +1028,9 @@ def variance_ratio(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         Data matrix of shape (n_samples, n_features).
-    y : np.ndarray
+    y : array-like or pd.Series
         Class labels of shape (n_samples,).
     n_bootstrap_ci : int, optional
         If provided, compute bootstrap confidence interval by resampling
@@ -1007,6 +1043,9 @@ def variance_ratio(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -1022,6 +1061,7 @@ def variance_ratio(
     >>> vr = variance_ratio(X, y)
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
             variance_ratio,
@@ -1033,6 +1073,7 @@ def variance_ratio(
             strata_arg=1,
             bounds=(0.0, 1.0),
             skip_value_errors=True,
+            verbose=verbose,
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -1054,6 +1095,7 @@ def variance_ratio(
             X,
             y,
             skip_value_errors=True,
+            verbose=verbose,
         )
 
     global_mean = np.mean(X, axis=0)
@@ -1073,7 +1115,7 @@ def variance_ratio(
 
 
 def supervised_alignment(
-    X: np.ndarray,
+    X: ArrayLike2D,
     y: np.ndarray,
     metric: Literal["cosine", "correlation"] = "correlation",
     seed: Optional[int] = None,
@@ -1081,6 +1123,7 @@ def supervised_alignment(
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Supervised RDM Alignment: correlation between model RDM and ideal label RDM.
@@ -1090,9 +1133,9 @@ def supervised_alignment(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         Data matrix of shape (n_samples, n_features).
-    y : np.ndarray
+    y : array-like or pd.Series
         Class labels of shape (n_samples,).
     metric : str
         Distance metric for model RDM.
@@ -1109,6 +1152,9 @@ def supervised_alignment(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -1118,6 +1164,7 @@ def supervised_alignment(
         'std', 'n_bootstraps', 'ci_level'.
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
             supervised_alignment,
@@ -1130,6 +1177,7 @@ def supervised_alignment(
             bounds=(-1.0, 1.0),
             skip_value_errors=True,
             monte_carlo_se=0.0 if len(X) <= max_samples else np.nan,
+            verbose=verbose,
         )
 
     validate_metric(metric, ("cosine", "correlation"))
@@ -1152,6 +1200,7 @@ def supervised_alignment(
             X,
             y,
             skip_value_errors=True,
+            verbose=verbose,
             metric=metric,
             seed=seed,
             max_samples=max_samples,
@@ -1170,14 +1219,15 @@ def supervised_alignment(
     model_rdm = pdist(X, metric=metric)
 
     # Ideal RDM from labels (Hamming distance on labels)
-    ideal_rdm = pdist(y.reshape(-1, 1), metric="hamming")
+    _, y_codes = np.unique(y, return_inverse=True)
+    ideal_rdm = pdist(y_codes.reshape(-1, 1), metric="hamming")
 
     rho, _ = spearmanr(model_rdm, ideal_rdm)
     return float(rho) if np.isfinite(rho) else np.nan
 
 
 def class_separation_ratio(
-    X: np.ndarray,
+    X: ArrayLike2D,
     y: np.ndarray,
     n_bootstrap: int = 50,
     subsample_frac: float = 0.5,
@@ -1186,6 +1236,7 @@ def class_separation_ratio(
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Class Separation Ratio: ratio of between-class to within-class distances.
@@ -1196,9 +1247,9 @@ def class_separation_ratio(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         Data matrix of shape (n_samples, n_features).
-    y : np.ndarray
+    y : array-like or pd.Series
         Class labels of shape (n_samples,).
     n_bootstrap : int
         Number of bootstrap iterations for stability.
@@ -1217,6 +1268,9 @@ def class_separation_ratio(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -1240,6 +1294,7 @@ def class_separation_ratio(
     together than different-class samples, suggesting good discriminability.
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
             class_separation_ratio,
@@ -1257,6 +1312,7 @@ def class_separation_ratio(
             bounds=(0.0, np.inf),
             skip_value_errors=True,
             monte_carlo_se=np.nan,
+            verbose=verbose,
         )
 
     validate_positive_int(n_bootstrap, "n_bootstrap")
@@ -1280,6 +1336,7 @@ def class_separation_ratio(
             X,
             y,
             skip_value_errors=True,
+            verbose=verbose,
             n_bootstrap=n_bootstrap,
             subsample_frac=subsample_frac,
             metric=metric,
@@ -1335,7 +1392,7 @@ def _class_separation_once(X_sub: np.ndarray, y_sub: np.ndarray, metric: str) ->
 
 
 def lda_stability(
-    X: np.ndarray,
+    X: ArrayLike2D,
     y: np.ndarray,
     n_bootstrap: int = 50,
     subsample_frac: float = 0.5,
@@ -1343,6 +1400,7 @@ def lda_stability(
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     LDA Subspace Stability: consistency of linear discriminant direction.
@@ -1353,9 +1411,9 @@ def lda_stability(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         Data matrix of shape (n_samples, n_features).
-    y : np.ndarray
+    y : array-like or pd.Series
         Binary class labels of shape (n_samples,). Must have exactly 2 classes.
     n_bootstrap : int
         Number of bootstrap iterations.
@@ -1372,6 +1430,9 @@ def lda_stability(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -1399,6 +1460,7 @@ def lda_stability(
     class_separation_ratio instead.
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
             lda_stability,
@@ -1411,6 +1473,7 @@ def lda_stability(
             bounds=(0.0, 1.0),
             skip_value_errors=True,
             monte_carlo_se=np.nan,
+            verbose=verbose,
         )
 
     validate_positive_int(n_bootstrap, "n_bootstrap")
@@ -1434,6 +1497,7 @@ def lda_stability(
             X,
             y,
             skip_value_errors=True,
+            verbose=verbose,
             n_bootstrap=n_bootstrap,
             subsample_frac=subsample_frac,
             seed=seed,
@@ -1505,8 +1569,8 @@ def lda_stability(
 
 
 def rdm_similarity(
-    X: np.ndarray,
-    Y: np.ndarray,
+    X: ArrayLike2D,
+    Y: ArrayLike2D,
     method: Literal["spearman", "pearson"] = "spearman",
     metric: Literal["cosine", "correlation", "euclidean"] = "cosine",
     n_bootstrap_ci: Optional[int] = None,
@@ -1514,6 +1578,7 @@ def rdm_similarity(
     seed: Optional[int] = None,
     nan_policy: Literal["raise", "omit", "propagate", "replace"] = "raise",
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Compute RDM similarity between two representations.
@@ -1524,9 +1589,9 @@ def rdm_similarity(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         First representation matrix of shape (n_samples, n_features_x).
-    Y : np.ndarray
+    Y : np.ndarray or pd.DataFrame
         Second representation matrix of shape (n_samples, n_features_y).
         Must have the same number of samples as X.
     method : str
@@ -1549,6 +1614,9 @@ def rdm_similarity(
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, a data
         interval from an observation bootstrap that drops pairs referring
         to the same observation twice.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -1580,13 +1648,23 @@ def rdm_similarity(
     - This function shares its implementation with ``shesha.sim.rdm_similarity``
     """
     return paired_rdm_estimator(
-        "rdm_similarity", X, Y, metric, method, n_bootstrap_ci, ci, seed, nan_policy, return_type
+        "rdm_similarity",
+        X,
+        Y,
+        metric,
+        method,
+        n_bootstrap_ci,
+        ci,
+        seed,
+        nan_policy,
+        return_type,
+        verbose=verbose,
     )
 
 
 def rdm_drift(
-    X: np.ndarray,
-    Y: np.ndarray,
+    X: ArrayLike2D,
+    Y: ArrayLike2D,
     method: Literal["spearman", "pearson"] = "spearman",
     metric: Literal["cosine", "correlation", "euclidean"] = "cosine",
     n_bootstrap_ci: Optional[int] = None,
@@ -1594,6 +1672,7 @@ def rdm_drift(
     seed: Optional[int] = None,
     nan_policy: Literal["raise", "omit", "propagate", "replace"] = "raise",
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Compute representational drift between two representations.
@@ -1605,9 +1684,9 @@ def rdm_drift(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         First (baseline/before) representation of shape (n_samples, n_features_x).
-    Y : np.ndarray
+    Y : np.ndarray or pd.DataFrame
         Second (comparison/after) representation of shape (n_samples, n_features_y).
         Must have the same number of samples as X.
     method : str
@@ -1630,6 +1709,9 @@ def rdm_drift(
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, a data
         interval from an observation bootstrap that drops pairs referring
         to the same observation twice.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -1659,7 +1741,17 @@ def rdm_drift(
     rdm_similarity : The inverse metric (similarity instead of drift)
     """
     return paired_rdm_estimator(
-        "rdm_drift", X, Y, metric, method, n_bootstrap_ci, ci, seed, nan_policy, return_type
+        "rdm_drift",
+        X,
+        Y,
+        metric,
+        method,
+        n_bootstrap_ci,
+        ci,
+        seed,
+        nan_policy,
+        return_type,
+        verbose=verbose,
     )
 
 
@@ -1668,13 +1760,26 @@ def rdm_drift(
 # =============================================================================
 
 
+def _svd_spectrum(X: np.ndarray, center: bool = True) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """Return ``(singular_values, eigenvalues)`` or ``None`` if variance is zero."""
+    scale = float(np.sum(X**2))
+    if center:
+        X = X - np.mean(X, axis=0)
+    singular_values = np.linalg.svd(X, compute_uv=False)
+    eigvals = singular_values**2
+    if float(np.sum(eigvals)) <= EPS * scale:
+        return None
+    return singular_values, eigvals
+
+
 def participation_ratio(
-    X: np.ndarray,
+    X: ArrayLike2D,
     center: bool = True,
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     seed: Optional[int] = None,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Participation ratio: effective linear dimensionality of a representation.
@@ -1687,7 +1792,7 @@ def participation_ratio(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         Data matrix of shape (n_samples, n_features).
     center : bool, default=True
         Subtract the feature means before computing the spectrum (covariance).
@@ -1703,6 +1808,9 @@ def participation_ratio(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -1733,6 +1841,8 @@ def participation_ratio(
     >>> pr = participation_ratio(X)
     """
     validate_return_type(return_type)
+    validate_bool(center, "center")
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         X_arr = as_2d_array(X, "X")
         rank_cap = min(X_arr.shape[0] - int(center), X_arr.shape[1])
@@ -1744,6 +1854,7 @@ def participation_ratio(
             n_bootstrap_ci,
             ci,
             bounds=(1.0, float(max(rank_cap, 1))),
+            verbose=verbose,
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -1753,15 +1864,21 @@ def participation_ratio(
         return np.nan
 
     if n_bootstrap_ci is not None:
-        return bootstrap_ci(participation_ratio, n_bootstrap_ci, ci, seed, X, center=center)
+        return bootstrap_ci(
+            participation_ratio,
+            n_bootstrap_ci,
+            ci,
+            seed,
+            X,
+            verbose=verbose,
+            center=center,
+        )
 
-    scale = np.sum(X**2)
-    if center:
-        X = X - np.mean(X, axis=0)
-    eigvals = np.linalg.svd(X, compute_uv=False) ** 2
-    total = np.sum(eigvals)
-    if total <= EPS * scale:
+    spectrum = _svd_spectrum(X, center=center)
+    if spectrum is None:
         return np.nan
+    _, eigvals = spectrum
+    total = np.sum(eigvals)
     return float(total**2 / np.sum(eigvals**2))
 
 
@@ -1771,7 +1888,7 @@ def participation_ratio(
 
 
 def shesha(
-    X: np.ndarray,
+    X: ArrayLike2D,
     y: Optional[np.ndarray] = None,
     variant: Literal[
         "feature_split", "sample_split", "anchor", "variance", "supervised"
@@ -1783,9 +1900,9 @@ def shesha(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         Data matrix of shape (n_samples, n_features).
-    y : np.ndarray, optional
+    y : array-like or pd.Series, optional
         Class labels (required for supervised variants).
     variant : str
         Which Shesha variant to compute:
@@ -1822,7 +1939,7 @@ def shesha(
     elif variant == "variance":
         if y is None:
             raise ValueError("Labels required for variance_ratio")
-        return variance_ratio(X, y)
+        return variance_ratio(X, y, **kwargs)
     elif variant == "supervised":
         if y is None:
             raise ValueError("Labels required for supervised_alignment")

@@ -4,7 +4,21 @@ All notable changes to the `shesha` package will be documented in this file.
 
 ## [Unreleased]
 
-No unreleased changes.
+### Added
+
+- **Geometry profiles and null diagnostics (`shesha.profile`, #28)**:
+  - `shesha.spectral_profile(X, *, center=True, top_k=(1, 5, 10), variance_thresholds=(0.90, 0.95))` -> `SpectralProfile`: summarizes `participation_ratio` (Gao et al., 2017), covariance-eigenvalue Shannon `effective_dimension` (`exp(H(λ))`), singular-value `effective_rank` (Roy & Vetterli, 2007), numerical `rank`, and top-PC concentration (`top1_variance_ratio`, `top_k_variance_ratio`, `n_components_for_variance`, `explained_variance_ratio`).
+  - `shesha.rotation_profile(X, *, n_rotations=20, n_splits=30, metric="cosine", seed=None, max_samples=1600, nan_policy="raise", ci=0.95, verbose=False)` -> `RotationProfile`: compares `feature_split` in the observed coordinate basis against Haar-uniform random orthogonal rotations `X @ Q` (Mezzadri, 2007), reporting `observed`, `rotated_mean`, `rotated_sd`, `rotated_ci_low`/`rotated_ci_high`, `delta`, `z_score`, and `rotated_scores`.
+  - `shesha.feature_permutation_null(X, *, n_permutations=100, n_splits=30, metric="cosine", seed=None, max_samples=1600, nan_policy="raise", ci=0.95, verbose=False)` -> `PermutationNullResult`: tests whether `feature_split` exceeds a column-permutation null (rows permuted independently per feature column), reporting `observed`, `null_mean`, `null_sd`, `null_ci_low`/`null_ci_high`, `excess`, `z_score`, and exact Monte Carlo `p_value` with `+1` correction (Phipson & Smyth, 2010).
+- **Colab tutorial (`tutorials/spectral_profile_tutorial.ipynb`)**: interactive CPU-friendly notebook demonstrating `spectral_profile`, `rotation_profile`, `feature_permutation_null`, positional `pandas.DataFrame` inputs, `verbose=True` progress reporting, and a simulated 10-layer diagnostic trajectory.
+- **Bootstrap progress reporting (#10)**: added `verbose: bool = False` across all bootstrap CI and data-interval estimators (both legacy dict and `return_type="result"` paths), `subsample_convergence`, `rotation_profile`, and `feature_permutation_null`. Prints periodic progress updates with elapsed time without affecting numerical results or `StabilityResult` equality.
+- **Pandas DataFrame input support (#12)**: all matrix-accepting functions now support numeric `pandas.DataFrame` inputs positionally (and `pandas.Series`/`pandas.Index` for 1-D labels/identifiers), handling nullable pandas dtypes (`Int64`, `Float64`, `boolean`), string/categorical label Series (including in `supervised_alignment`), and raising clear `ValueError` messages for non-numeric columns or missing values (`pd.NA` / `NaN`).
+
+### Changed
+
+- **Installation documentation (#5)**: updated `docs/installation.rst`, `README.md`, `README_PYPI.md`, and `shesha.bio` `ImportError` hints to accurately document Python 3.9+ and `pandas >= 1.3`, clarify that core/supervised metrics including `lda_stability` require no `scikit-learn`, and document both the `[bio]` (`anndata`, `scikit-learn` for k-NN coherence) and `[loess]` (`statsmodels` for LOESS discordance) optional extras.
+- `shesha.shesha(X, y, variant="variance", **kwargs)` now forwards `**kwargs` to `variance_ratio`.
+- `shesha.bio.perturbation_effect_size` now validates inputs with `as_2d_array`, matching feature dimensions, `n_bootstrap_ci`, and `ci`.
 
 ---
 

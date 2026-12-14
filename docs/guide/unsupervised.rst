@@ -62,8 +62,8 @@ The older dictionary return (``n_bootstrap_ci`` without ``return_type``)
 is unchanged; its ``mean`` key is the mean of bootstrap replicates, not the
 full-data estimate. See :doc:`bootstrap_ci`.
 
-Participation ratio
--------------------
+Participation ratio and spectral profile
+----------------------------------------
 
 :func:`shesha.participation_ratio` measures effective linear dimensionality
 (Gao et al., 2017): ``(sum λ)^2 / sum λ^2`` over the covariance eigenvalues.
@@ -78,6 +78,58 @@ complements the coordinate-axis view of ``feature_split``.
 
 The sample estimate is biased downward when the number of samples is small
 relative to the dimensionality, so compare values at matched sample sizes.
+
+For a fuller eigenspectrum summary, :func:`shesha.spectral_profile` returns a
+:class:`~shesha.SpectralProfile` containing ``participation_ratio``, the
+covariance-eigenvalue Shannon ``effective_dimension`` (``exp(H(λ))``), the
+singular-value ``effective_rank`` (Roy & Vetterli, 2007), numerical ``rank``,
+and top-PC concentration (``top1_variance_ratio``, ``top_k_variance_ratio``,
+and ``n_components_for_variance``):
+
+.. code-block:: python
+
+   spec = shesha.spectral_profile(X)
+   print(spec.participation_ratio, spec.effective_dimension, spec.effective_rank)
+   print(spec.top1_variance_ratio, spec.top_k_variance_ratio, spec.n_components_for_variance)
+
+Rotation profile
+----------------
+
+Because :func:`shesha.feature_split` depends on the coordinate basis,
+:func:`shesha.rotation_profile` compares the observed score against
+Haar-random orthogonal rotations ``X @ Q`` (Mezzadri, 2007). A large negative
+``delta = observed - rotated_mean`` indicates that relational structure is
+concentrated onto individual observed axes rather than spread across a generic
+basis:
+
+.. code-block:: python
+
+   rot = shesha.rotation_profile(X, n_rotations=20, n_splits=30, seed=320)
+   print(f"observed={rot.observed:.3f}, rotated={rot.rotated_mean:.3f} ± {rot.rotated_sd:.3f}")
+
+Feature-permutation null
+------------------------
+
+:func:`shesha.feature_permutation_null` tests whether cross-feature relational
+consistency exceeds a structure-destroying null obtained by permuting sample
+rows independently within each feature column. Every feature keeps its exact
+marginal distribution (mean, variance, skewness, sparsity) while cross-feature
+dependence is destroyed:
+
+.. code-block:: python
+
+   null = shesha.feature_permutation_null(X, n_permutations=100, n_splits=30, seed=320)
+   print(f"observed={null.observed:.3f}, null={null.null_mean:.3f}, p={null.p_value:.4f}")
+
+Pandas DataFrames
+-----------------
+
+All matrix-accepting functions accept numeric ``pandas.DataFrame`` inputs
+(and ``pandas.Series`` for 1-D labels or identifiers). DataFrames are
+converted positionally without reordering rows by ``.index``; pass explicit
+``ids_a`` / ``ids_b`` to :func:`~shesha.replicate.replicate_stability` or
+:func:`~shesha.replicate.anchor_profile_stability` when aligning rows by
+identifier.
 
 Deprecated: sample split and anchor stability
 ---------------------------------------------
