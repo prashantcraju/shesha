@@ -1,23 +1,27 @@
 # %% [markdown]
 # # Shesha Tutorial
-# 
-# This tutorial demonstrates how to use SHESHA (Self-consistency metrics for representational stability analysis) to measure geometric stability of high-dimensional representations.
-# 
+#
+# This tutorial demonstrates how to use SHESHA (Self-consistency metrics for
+# representational stability analysis) to measure geometric stability of
+# high-dimensional representations.
+#
 # **What you'll learn:**
-# 1. Basic usage of unsupervised variants (feature_split, replicate_stability, anchor_profile_stability)
+# 1. Basic usage of unsupervised variants
+#    (feature_split, replicate_stability, anchor_profile_stability)
 # 2. Supervised variants with labels (variance_ratio, supervised_alignment)
 # 3. Practical applications: comparing models, detecting drift, analyzing embeddings
 
 # %% [markdown]
 # ## Installation
-# 
+#
 # ```bash
 # pip install shesha-geometry
 # ```
 
 # %%
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
+
 import shesha
 
 print(f"shesha version: {shesha.__version__}")
@@ -27,20 +31,20 @@ np.random.seed(320)
 
 # %% [markdown]
 # ## 1. Understanding Shesha: The Core Idea
-# 
-# Shesha measures **geometric stability** - whether a representation's distance structure 
-# is internally consistent. Unlike similarity metrics (CKA, Procrustes) that compare 
+#
+# Shesha measures **geometric stability** - whether a representation's distance structure
+# is internally consistent. Unlike similarity metrics (CKA, Procrustes) that compare
 # *between* representations, Shesha measures consistency *within* a single representation.
-# 
-# **Key insight:** A stable representation should produce similar pairwise distance patterns 
+#
+# **Key insight:** A stable representation should produce similar pairwise distance patterns
 # (RDMs) when computed from different "views" of the same data.
 
 # %% [markdown]
 # ## 2. Feature-Split Shesha (Unsupervised)
-# 
-# The most common variant. Splits feature dimensions into random halves and checks if 
+#
+# The most common variant. Splits feature dimensions into random halves and checks if
 # both halves encode consistent distance relationships.
-# 
+#
 # **High stability** = geometric structure is distributed across features (redundant encoding)
 # **Low stability** = structure concentrated in few features or noisy
 
@@ -69,15 +73,20 @@ print(f"Random noise stability: {stability_random:.3f}")
 fig, axes = plt.subplots(1, 2, figsize=(10, 4))
 
 # Run multiple seeds to show distribution
-stabilities_structured = [shesha.feature_split(X_structured, n_splits=30, seed=s) for s in range(10)]
+stabilities_structured = [
+    shesha.feature_split(X_structured, n_splits=30, seed=s) for s in range(10)
+]
 stabilities_random = [shesha.feature_split(X_random, n_splits=30, seed=s) for s in range(10)]
 
-axes[0].bar(['Structured', 'Random'], 
-            [np.mean(stabilities_structured), np.mean(stabilities_random)],
-            yerr=[np.std(stabilities_structured), np.std(stabilities_random)],
-            capsize=5, color=['steelblue', 'coral'])
-axes[0].set_ylabel('Feature-Split Stability')
-axes[0].set_title('Stability Comparison')
+axes[0].bar(
+    ["Structured", "Random"],
+    [np.mean(stabilities_structured), np.mean(stabilities_random)],
+    yerr=[np.std(stabilities_structured), np.std(stabilities_random)],
+    capsize=5,
+    color=["steelblue", "coral"],
+)
+axes[0].set_ylabel("Feature-Split Stability")
+axes[0].set_title("Stability Comparison")
 axes[0].set_ylim(0, 1)
 
 # Show how stability varies with latent dimension
@@ -90,14 +99,14 @@ for ld in latent_dims:
     X = latent @ proj
     stabilities_by_dim.append(shesha.feature_split(X, n_splits=30, seed=320))
 
-axes[1].plot(latent_dims, stabilities_by_dim, 'o-', color='steelblue', linewidth=2)
-axes[1].set_xlabel('Latent Dimensionality')
-axes[1].set_ylabel('Feature-Split Stability')
-axes[1].set_title('Stability vs. Latent Rank')
+axes[1].plot(latent_dims, stabilities_by_dim, "o-", color="steelblue", linewidth=2)
+axes[1].set_xlabel("Latent Dimensionality")
+axes[1].set_ylabel("Feature-Split Stability")
+axes[1].set_title("Stability vs. Latent Rank")
 axes[1].set_ylim(0, 1)
 
 plt.tight_layout()
-plt.savefig('tutorial_feature_split.png', dpi=150)
+plt.savefig("tutorial_feature_split.png", dpi=150)
 plt.show()
 
 # %% [markdown]
@@ -118,15 +127,19 @@ print(f"Replicate stability (matched): {replicate_score:.3f}")
 
 # Misaligned rows compare different items and collapse toward zero
 shuffled = np.random.permutation(n_samples)
-print(f"Replicate stability (misaligned): "
-      f"{shesha.replicate_stability(replicate_1, replicate_2[shuffled]):.3f}")
+print(
+    f"Replicate stability (misaligned): "
+    f"{shesha.replicate_stability(replicate_1, replicate_2[shuffled]):.3f}"
+)
 
 # Structured result: full-data estimate and a bootstrap data interval
 result = shesha.replicate_stability(
     replicate_1, replicate_2, n_bootstrap_ci=200, seed=320, return_type="result"
 )
-print(f"  estimate {result.estimate:.3f}, 95% data CI "
-      f"[{result.data_ci_low:.3f}, {result.data_ci_high:.3f}]")
+print(
+    f"  estimate {result.estimate:.3f}, 95% data CI "
+    f"[{result.data_ci_low:.3f}, {result.data_ci_high:.3f}]"
+)
 
 # %% [markdown]
 # ## 4. Anchor-Profile Stability
@@ -136,14 +149,12 @@ print(f"  estimate {result.estimate:.3f}, 95% data CI "
 # ``anchor_stability``.
 
 # %%
-anchor_score = shesha.anchor_profile_stability(
-    replicate_1, replicate_2, anchor_ids=np.arange(50)
-)
+anchor_score = shesha.anchor_profile_stability(replicate_1, replicate_2, anchor_ids=np.arange(50))
 print(f"Anchor-profile stability (matched): {anchor_score:.3f}")
 
 # %% [markdown]
 # ## 5. Supervised Variants
-# 
+#
 # When you have class labels, supervised variants measure task-relevant stability.
 
 # %%
@@ -152,17 +163,15 @@ n_per_class = 100
 n_classes = 5
 
 # Well-separated clusters
-X_separated = np.vstack([
-    np.random.randn(n_per_class, 768) + np.random.randn(768) * 3
-    for _ in range(n_classes)
-])
+X_separated = np.vstack(
+    [np.random.randn(n_per_class, 768) + np.random.randn(768) * 3 for _ in range(n_classes)]
+)
 y_separated = np.repeat(np.arange(n_classes), n_per_class)
 
 # Overlapping clusters (harder to separate)
-X_overlapping = np.vstack([
-    np.random.randn(n_per_class, 768) + np.random.randn(768) * 0.5
-    for _ in range(n_classes)
-])
+X_overlapping = np.vstack(
+    [np.random.randn(n_per_class, 768) + np.random.randn(768) * 0.5 for _ in range(n_classes)]
+)
 y_overlapping = np.repeat(np.arange(n_classes), n_per_class)
 
 # %%
@@ -183,8 +192,9 @@ print(f"Supervised alignment (overlapping): {align_overlapping:.3f}")
 
 # %% [markdown]
 # ## 6. Practical Application: Comparing Embedding Models
-# 
+#
 # A common use case: which embedding model has more stable representations?
+
 
 # %%
 # Simulate embeddings from different "models" with varying structure
@@ -197,12 +207,13 @@ def simulate_embeddings(n_samples, n_features, latent_dim, noise_level):
     noise = np.random.randn(n_samples, n_features) * noise_level
     return signal + noise
 
+
 # Simulate 4 "models" with different properties
 models = {
-    'Model A (high rank, low noise)': simulate_embeddings(500, 768, 100, 0.1),
-    'Model B (high rank, high noise)': simulate_embeddings(500, 768, 100, 1.0),
-    'Model C (low rank, low noise)': simulate_embeddings(500, 768, 20, 0.1),
-    'Model D (low rank, high noise)': simulate_embeddings(500, 768, 20, 1.0),
+    "Model A (high rank, low noise)": simulate_embeddings(500, 768, 100, 0.1),
+    "Model B (high rank, high noise)": simulate_embeddings(500, 768, 100, 1.0),
+    "Model C (low rank, low noise)": simulate_embeddings(500, 768, 20, 0.1),
+    "Model D (low rank, high noise)": simulate_embeddings(500, 768, 20, 1.0),
 }
 
 # Compare stability across models
@@ -221,53 +232,54 @@ fig, ax = plt.subplots(figsize=(10, 5))
 
 names = list(results.keys())
 values = list(results.values())
-colors = ['#2ecc71', '#e74c3c', '#3498db', '#9b59b6']
+colors = ["#2ecc71", "#e74c3c", "#3498db", "#9b59b6"]
 
 bars = ax.barh(names, values, color=colors)
-ax.set_xlabel('Feature-Split Stability')
-ax.set_title('Embedding Model Stability Comparison')
+ax.set_xlabel("Feature-Split Stability")
+ax.set_title("Embedding Model Stability Comparison")
 ax.set_xlim(0, 1)
 
 for bar, val in zip(bars, values):
-    ax.text(val + 0.02, bar.get_y() + bar.get_height()/2, 
-            f'{val:.3f}', va='center', fontsize=10)
+    ax.text(val + 0.02, bar.get_y() + bar.get_height() / 2, f"{val:.3f}", va="center", fontsize=10)
 
 plt.tight_layout()
-plt.savefig('tutorial_model_comparison.png', dpi=150)
+plt.savefig("tutorial_model_comparison.png", dpi=150)
 plt.show()
 
 # %% [markdown]
 # ## 7. Practical Application: Monitoring Training Drift
-# 
+#
 # Track how representation stability changes during fine-tuning.
 
 # %%
 # Simulate embeddings at different "epochs" of training
 # Early: random initialization, Late: structured representations
 
+
 def simulate_training_trajectory(n_epochs=10):
     """Simulate how embeddings evolve during training."""
     n_samples, n_features = 500, 768
-    
+
     # Start with noise, gradually add structure
     embeddings = []
     for epoch in range(n_epochs):
         structure_weight = epoch / (n_epochs - 1)  # 0 to 1
-        
+
         # Structured component
         latent = np.random.randn(n_samples, 50)
         projection = np.random.randn(50, n_features)
         structured = latent @ projection
         structured = structured / np.std(structured)
-        
+
         # Random component
         random = np.random.randn(n_samples, n_features)
-        
+
         # Mix based on epoch
         X = structure_weight * structured + (1 - structure_weight) * random
         embeddings.append(X)
-    
+
     return embeddings
+
 
 # Generate trajectory
 embeddings_over_time = simulate_training_trajectory(n_epochs=10)
@@ -283,22 +295,22 @@ for epoch, X in enumerate(embeddings_over_time):
 # Plot training trajectory
 fig, ax = plt.subplots(figsize=(8, 5))
 
-ax.plot(range(len(stabilities)), stabilities, 'o-', linewidth=2, markersize=8, color='steelblue')
-ax.fill_between(range(len(stabilities)), stabilities, alpha=0.3, color='steelblue')
+ax.plot(range(len(stabilities)), stabilities, "o-", linewidth=2, markersize=8, color="steelblue")
+ax.fill_between(range(len(stabilities)), stabilities, alpha=0.3, color="steelblue")
 
-ax.set_xlabel('Epoch')
-ax.set_ylabel('Feature-Split Stability')
-ax.set_title('Representation Stability During Training')
+ax.set_xlabel("Epoch")
+ax.set_ylabel("Feature-Split Stability")
+ax.set_title("Representation Stability During Training")
 ax.set_ylim(0, 1)
 ax.grid(True, alpha=0.3)
 
 plt.tight_layout()
-plt.savefig('tutorial_training_drift.png', dpi=150)
+plt.savefig("tutorial_training_drift.png", dpi=150)
 plt.show()
 
 # %% [markdown]
 # ## 8. Unified Interface
-# 
+#
 # Use `shesha.shesha()` for a single entry point to all variants.
 
 # %%
@@ -313,7 +325,7 @@ print(f"  supervised:    {shesha.shesha(X, y, variant='supervised', seed=320):.3
 
 # %% [markdown]
 # ## 9. Tips and Best Practices
-# 
+#
 # ### Choosing a variant:
 # - **feature_split**: Default choice for unsupervised analysis. Measures
 #   coordinate-axis redundancy, not basis-invariant geometry.
@@ -321,13 +333,14 @@ print(f"  supervised:    {shesha.shesha(X, y, variant='supervised', seed=320):.3
 #   replicates of the same items. The deprecated **sample_split** /
 #   **anchor_stability** must not be used for inference (see docs/guide/caveats.rst).
 # - **variance_ratio**: Quick supervised check. Computationally cheap.
-# - **supervised_alignment**: When you want RDM-based task alignment (more nuanced than variance_ratio).
-# 
+# - **supervised_alignment**: When you want RDM-based task alignment
+#   (more nuanced than variance_ratio).
+#
 # ### Parameter recommendations:
 # - `n_splits=30` is usually sufficient; increase to 50+ for publication-quality results
 # - `seed` should always be set for reproducibility
 # - `max_samples` prevents memory issues with large datasets
-# 
+#
 # ### Interpretation:
 # - **feature_split > 0.7**: Strong internal consistency, distributed structure
 # - **feature_split 0.3-0.7**: Moderate consistency
@@ -336,7 +349,7 @@ print(f"  supervised:    {shesha.shesha(X, y, variant='supervised', seed=320):.3
 
 # %% [markdown]
 # ## 10. Summary
-# 
+#
 # | Variant | Supervised | Best For |
 # |---------|------------|----------|
 # | `feature_split` | No | General stability, drift detection |
