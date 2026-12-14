@@ -201,6 +201,16 @@ class TestDataFrameEquivalence:
             shesha.feature_split(raw.astype(float), n_splits=6, seed=1)
         )
 
+    def test_column_major_dataframe_matches_c_contiguous_ndarray(self, single_data):
+        from shesha._validate import as_2d_array
+
+        X, _ = single_data
+        # Column-wise dict construction yields Fortran-order blocks on pandas 2.x/3.x.
+        df_col = pd.DataFrame({f"f{j}": X[:, j] for j in range(X.shape[1])})
+        arr = as_2d_array(df_col)
+        assert arr.flags["C_CONTIGUOUS"]
+        assert shesha.spectral_profile(df_col) == shesha.spectral_profile(X)
+
 
 class TestDataFrameValidationErrors:
     def test_non_numeric_column_raises_clear_error(self):

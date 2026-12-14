@@ -43,7 +43,7 @@ def _dataframe_to_2d_float(df: pd.DataFrame, name: str) -> np.ndarray:
         preview = ", ".join(repr(col) for col in bad_cols[:5])
         suffix = f" (and {len(bad_cols) - 5} more)" if len(bad_cols) > 5 else ""
         raise ValueError(f"{name} contains non-numeric column(s): {preview}{suffix}")
-    return df.to_numpy(dtype=np.float64, na_value=np.nan)
+    return np.ascontiguousarray(df.to_numpy(dtype=np.float64, na_value=np.nan), dtype=np.float64)
 
 
 def as_2d_array(
