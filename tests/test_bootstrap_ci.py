@@ -353,3 +353,98 @@ class TestEdgeCases:
         r50 = shesha.feature_split(X, n_splits=5, seed=320, n_bootstrap_ci=100, ci=0.50)
         r99 = shesha.feature_split(X, n_splits=5, seed=320, n_bootstrap_ci=100, ci=0.99)
         assert (r99["ci_high"] - r99["ci_low"]) >= (r50["ci_high"] - r50["ci_low"])
+
+
+class TestVerboseProgress:
+    def test_silent_by_default(self, X, capsys):
+        shesha.feature_split(X, n_splits=3, seed=320, n_bootstrap_ci=10)
+        assert capsys.readouterr().out == ""
+
+    def test_noop_without_bootstrap(self, X, capsys):
+        shesha.feature_split(X, n_splits=3, seed=320, verbose=True)
+        assert capsys.readouterr().out == ""
+
+    def test_legacy_dict_verbose_prints_and_preserves_result(self, X, X2, y, bio_data, capsys):
+        quiet = shesha.feature_split(X, n_splits=3, seed=320, n_bootstrap_ci=10)
+        noisy = shesha.feature_split(X, n_splits=3, seed=320, n_bootstrap_ci=10, verbose=True)
+        out = capsys.readouterr().out
+        assert quiet == noisy
+        assert "[bootstrap]" in out and "10/10 (100%)" in out
+
+        q_cka = cka_linear(X, X2, n_bootstrap_ci=12, seed=1)
+        n_cka = cka_linear(X, X2, n_bootstrap_ci=12, seed=1, verbose=True)
+        out_cka = capsys.readouterr().out
+        assert q_cka == n_cka and "12/12 (100%)" in out_cka
+
+        q_vr = shesha.variance_ratio(X, y, n_bootstrap_ci=8, seed=1)
+        n_vr = shesha.variance_ratio(X, y, n_bootstrap_ci=8, seed=1, verbose=True)
+        out_vr = capsys.readouterr().out
+        assert q_vr == n_vr and "8/8 (100%)" in out_vr
+
+        X_ctrl, X_pert = bio_data
+        q_bio = perturbation_coherence(X_ctrl, X_pert, n_bootstrap_ci=8, seed=1)
+        n_bio = perturbation_coherence(X_ctrl, X_pert, n_bootstrap_ci=8, seed=1, verbose=True)
+        out_bio = capsys.readouterr().out
+        assert q_bio == n_bio and "8/8 (100%)" in out_bio
+
+    def test_result_mode_verbose_prints_and_preserves_equality(self, X, X2, y, bio_data, capsys):
+        q_fs = shesha.feature_split(
+            X, n_splits=3, seed=320, n_bootstrap_ci=10, return_type="result"
+        )
+        n_fs = shesha.feature_split(
+            X, n_splits=3, seed=320, n_bootstrap_ci=10, return_type="result", verbose=True
+        )
+        out_fs = capsys.readouterr().out
+        assert q_fs == n_fs and "10/10 (100%)" in out_fs
+
+        q_rep = shesha.replicate_stability(X, X2, n_bootstrap_ci=10, seed=1, return_type="result")
+        n_rep = shesha.replicate_stability(
+            X, X2, n_bootstrap_ci=10, seed=1, return_type="result", verbose=True
+        )
+        out_rep = capsys.readouterr().out
+        assert q_rep == n_rep and "10/10 (100%)" in out_rep
+
+        q_anc = shesha.anchor_profile_stability(
+            X, X2, anchor_ids=np.arange(10), n_bootstrap_ci=10, seed=1, return_type="result"
+        )
+        n_anc = shesha.anchor_profile_stability(
+            X,
+            X2,
+            anchor_ids=np.arange(10),
+            n_bootstrap_ci=10,
+            seed=1,
+            return_type="result",
+            verbose=True,
+        )
+        out_anc = capsys.readouterr().out
+        assert q_anc == n_anc and "10/10 (100%)" in out_anc
+
+        q_pr = shesha.participation_ratio(X, n_bootstrap_ci=10, seed=1, return_type="result")
+        n_pr = shesha.participation_ratio(
+            X, n_bootstrap_ci=10, seed=1, return_type="result", verbose=True
+        )
+        out_pr = capsys.readouterr().out
+        assert q_pr == n_pr and "10/10 (100%)" in out_pr
+
+        X_ctrl, X_pert = bio_data
+        q_es = perturbation_effect_size(
+            X_ctrl, X_pert, n_bootstrap_ci=10, seed=1, return_type="result"
+        )
+        n_es = perturbation_effect_size(
+            X_ctrl, X_pert, n_bootstrap_ci=10, seed=1, return_type="result", verbose=True
+        )
+        out_es = capsys.readouterr().out
+        assert q_es == n_es and "10/10 (100%)" in out_es
+
+    def test_subsample_convergence_verbose(self, X, X2, capsys):
+        q = shesha.subsample_convergence(cka_linear, X, X2, n_resamples=6, resample_seed=0)
+        n = shesha.subsample_convergence(
+            cka_linear, X, X2, n_resamples=6, resample_seed=0, verbose=True
+        )
+        out = capsys.readouterr().out
+        assert q == n
+        assert "[subsample f=0.25]" in out and "6/6 (100%)" in out
+
+    def test_non_bool_verbose_raises(self, X):
+        with pytest.raises(ValueError, match="verbose must be a boolean"):
+            shesha.feature_split(X, n_splits=3, verbose=1)

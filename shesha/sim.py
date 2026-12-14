@@ -23,7 +23,14 @@ except ImportError:
 from ._resample import data_interval_result
 from ._result import StabilityResult, validate_return_type
 from ._utils import bootstrap_ci_two_sample
-from ._validate import as_2d_array, validate_ci, validate_paired_samples, validate_positive_int
+from ._validate import (
+    ArrayLike2D,
+    as_2d_array,
+    validate_bool,
+    validate_ci,
+    validate_paired_samples,
+    validate_positive_int,
+)
 from .replicate import paired_rdm_estimator
 
 __all__ = [
@@ -43,12 +50,13 @@ EPS = 1e-12
 
 
 def cka_linear(
-    X: np.ndarray,
-    Y: np.ndarray,
+    X: ArrayLike2D,
+    Y: ArrayLike2D,
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     seed: Optional[int] = None,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Linear Centered Kernel Alignment (CKA) - Standard version.
@@ -59,9 +67,9 @@ def cka_linear(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         First representation matrix of shape (n_samples, n_features_x).
-    Y : np.ndarray
+    Y : np.ndarray or pd.DataFrame
         Second representation matrix of shape (n_samples, n_features_y).
         Must have same number of samples as X.
     n_bootstrap_ci : int, optional
@@ -75,6 +83,9 @@ def cka_linear(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -116,9 +127,17 @@ def cka_linear(
     ICML 2019.
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
-            cka_linear, "cka_linear", (X, Y), {"seed": seed}, n_bootstrap_ci, ci, bounds=(0.0, 1.0)
+            cka_linear,
+            "cka_linear",
+            (X, Y),
+            {"seed": seed},
+            n_bootstrap_ci,
+            ci,
+            bounds=(0.0, 1.0),
+            verbose=verbose,
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -135,6 +154,7 @@ def cka_linear(
             seed,
             X,
             Y,
+            verbose=verbose,
         )
 
     # Center the data (subtract column means)
@@ -153,12 +173,13 @@ def cka_linear(
 
 
 def cka_debiased(
-    X: np.ndarray,
-    Y: np.ndarray,
+    X: ArrayLike2D,
+    Y: ArrayLike2D,
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     seed: Optional[int] = None,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Debiased Centered Kernel Alignment (CKA).
@@ -168,9 +189,9 @@ def cka_debiased(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         First representation matrix of shape (n_samples, n_features_x).
-    Y : np.ndarray
+    Y : np.ndarray or pd.DataFrame
         Second representation matrix of shape (n_samples, n_features_y).
         Must have same number of samples as X.
     n_bootstrap_ci : int, optional
@@ -184,6 +205,9 @@ def cka_debiased(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -241,6 +265,7 @@ def cka_debiased(
     Feature selection via dependence maximization. JMLR, 13, 1393-1434.
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
             cka_debiased,
@@ -250,6 +275,7 @@ def cka_debiased(
             n_bootstrap_ci,
             ci,
             bounds=(-1.0, 1.0),
+            verbose=verbose,
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -266,6 +292,7 @@ def cka_debiased(
             seed,
             X,
             Y,
+            verbose=verbose,
         )
 
     # Center the data
@@ -316,13 +343,14 @@ def _hsic_unbiased(K: np.ndarray, L: np.ndarray) -> float:
 
 
 def cka(
-    X: np.ndarray,
-    Y: np.ndarray,
+    X: ArrayLike2D,
+    Y: ArrayLike2D,
     debiased: bool = False,
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     seed: Optional[int] = None,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Centered Kernel Alignment (CKA) - Unified interface.
@@ -331,9 +359,9 @@ def cka(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         First representation matrix of shape (n_samples, n_features_x).
-    Y : np.ndarray
+    Y : np.ndarray or pd.DataFrame
         Second representation matrix of shape (n_samples, n_features_y).
     debiased : bool, default=False
         If True, use debiased estimator. Recommended for small sample sizes.
@@ -348,6 +376,9 @@ def cka(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -378,6 +409,7 @@ def cka(
     cka_debiased : Debiased CKA implementation
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
             cka,
@@ -387,12 +419,13 @@ def cka(
             n_bootstrap_ci,
             ci,
             bounds=(-1.0, 1.0) if debiased else (0.0, 1.0),
+            verbose=verbose,
         )
 
     if debiased:
-        return cka_debiased(X, Y, n_bootstrap_ci=n_bootstrap_ci, ci=ci, seed=seed)
+        return cka_debiased(X, Y, n_bootstrap_ci=n_bootstrap_ci, ci=ci, seed=seed, verbose=verbose)
     else:
-        return cka_linear(X, Y, n_bootstrap_ci=n_bootstrap_ci, ci=ci, seed=seed)
+        return cka_linear(X, Y, n_bootstrap_ci=n_bootstrap_ci, ci=ci, seed=seed, verbose=verbose)
 
 
 # =============================================================================
@@ -434,14 +467,15 @@ def _preprocess_procrustes(
 
 
 def procrustes_similarity(
-    X: np.ndarray,
-    Y: np.ndarray,
+    X: ArrayLike2D,
+    Y: ArrayLike2D,
     center: bool = True,
     scale: bool = True,
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     seed: Optional[int] = None,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Procrustes similarity between two representations.
@@ -453,9 +487,9 @@ def procrustes_similarity(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         First representation matrix of shape (n_samples, n_features).
-    Y : np.ndarray
+    Y : np.ndarray or pd.DataFrame
         Second representation matrix of shape (n_samples, n_features).
         Must have same shape as X.
     center : bool, default=True
@@ -473,6 +507,9 @@ def procrustes_similarity(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -510,6 +547,7 @@ def procrustes_similarity(
     Procrustes problem. Psychometrika, 31(1), 1-10.
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
             procrustes_similarity,
@@ -519,6 +557,7 @@ def procrustes_similarity(
             n_bootstrap_ci,
             ci,
             bounds=(0.0, 1.0),
+            verbose=verbose,
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -536,6 +575,7 @@ def procrustes_similarity(
             seed,
             X,
             Y,
+            verbose=verbose,
             center=center,
             scale=scale,
         )
@@ -566,8 +606,8 @@ def procrustes_similarity(
 
 
 def rdm_similarity(
-    X: np.ndarray,
-    Y: np.ndarray,
+    X: ArrayLike2D,
+    Y: ArrayLike2D,
     metric: Literal["cosine", "correlation", "euclidean"] = "cosine",
     method: Literal["spearman", "pearson"] = "spearman",
     n_bootstrap_ci: Optional[int] = None,
@@ -575,6 +615,7 @@ def rdm_similarity(
     seed: Optional[int] = None,
     nan_policy: Literal["raise", "omit", "propagate", "replace"] = "raise",
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     RDM-based similarity using correlation of pairwise distances.
@@ -585,9 +626,9 @@ def rdm_similarity(
 
     Parameters
     ----------
-    X : np.ndarray
+    X : np.ndarray or pd.DataFrame
         First representation matrix of shape (n_samples, n_features_x).
-    Y : np.ndarray
+    Y : np.ndarray or pd.DataFrame
         Second representation matrix of shape (n_samples, n_features_y).
         Must have same number of samples as X.
     metric : str, default="cosine"
@@ -610,6 +651,9 @@ def rdm_similarity(
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, a data
         interval from an observation bootstrap that drops pairs referring
         to the same observation twice.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -648,5 +692,15 @@ def rdm_similarity(
     cka : Alternative similarity metric using kernel alignment
     """
     return paired_rdm_estimator(
-        "rdm_similarity", X, Y, metric, method, n_bootstrap_ci, ci, seed, nan_policy, return_type
+        "rdm_similarity",
+        X,
+        Y,
+        metric,
+        method,
+        n_bootstrap_ci,
+        ci,
+        seed,
+        nan_policy,
+        return_type,
+        verbose=verbose,
     )

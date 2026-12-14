@@ -9,6 +9,7 @@ identifiable. They replace the unmatched ``sample_split`` and
 ``anchor_stability`` estimators.
 """
 
+import time
 from typing import Optional, Sequence, Union
 
 import numpy as np
@@ -32,12 +33,14 @@ from ._result import (
     result_metadata,
     validate_return_type,
 )
-from ._utils import bootstrap_ci_two_sample
+from ._utils import bootstrap_ci_two_sample, report_progress
 from ._validate import (
+    ArrayLike2D,
     align_paired_ids,
     apply_nan_policy,
     as_2d_array,
     resolve_positions,
+    validate_bool,
     validate_ci,
     validate_metric,
     validate_nan_policy,
@@ -50,13 +53,16 @@ __all__ = ["replicate_stability", "anchor_profile_stability"]
 PROPAGATED_WARNING = "Undefined distances propagated to the result (nan_policy='propagate')."
 
 
-def _validate_options(metric, method, n_bootstrap_ci, ci, nan_policy, return_type) -> None:
+def _validate_options(
+    metric, method, n_bootstrap_ci, ci, nan_policy, return_type, verbose=False
+) -> None:
     validate_metric(metric, RDM_METRICS)
     validate_metric(method, CORR_METHODS, name="method")
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
     validate_ci(ci)
     validate_nan_policy(nan_policy)
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if n_bootstrap_ci is not None and return_type == "float":
         raise ValueError(
             "n_bootstrap_ci requires return_type='result', which returns the "
@@ -111,8 +117,8 @@ def _finish(estimate, return_type, boot_scores, n_bootstrap_ci, ci, metadata, no
 
 
 def replicate_stability(
-    X_a: np.ndarray,
-    X_b: np.ndarray,
+    X_a: ArrayLike2D,
+    X_b: ArrayLike2D,
     *,
     ids_a: Optional[Sequence] = None,
     ids_b: Optional[Sequence] = None,
@@ -123,6 +129,7 @@ def replicate_stability(
     seed: Optional[int] = None,
     nan_policy: Literal["raise", "omit", "propagate", "replace"] = "raise",
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, StabilityResult]:
     """
     Matched-replicate RDM stability.
@@ -134,9 +141,10 @@ def replicate_stability(
 
     Parameters
     ----------
-    X_a, X_b : np.ndarray
+    X_a, X_b : np.ndarray or pd.DataFrame
         Replicate representations of shape (n_samples, n_features_a) and
-        (n_samples, n_features_b). Feature dimensions may differ.
+        (n_samples, n_features_b). Feature dimensions may differ. DataFrames
+        are converted positionally; pass ``ids_a``/``ids_b`` for ID alignment.
     ids_a, ids_b : sequence, optional
         Unique observation identifiers for the rows of ``X_a`` and ``X_b``.
         When given, both must contain the same identifiers and ``X_b`` is
@@ -159,6 +167,9 @@ def replicate_stability(
         zero vector). ``omit`` drops pairs undefined in either replicate.
     return_type : {'float', 'result'}, default='float'
         ``'result'`` returns a :class:`~shesha.StabilityResult`.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -190,7 +201,7 @@ def replicate_stability(
     ...                              return_type="result")
     >>> result.estimate, result.data_ci_low, result.data_ci_high
     """
-    _validate_options(metric, method, n_bootstrap_ci, ci, nan_policy, return_type)
+    _validate_options(metric, method, n_bootstrap_ci, ci, nan_policy, return_type, verbose)
     X_a, X_b, ids = _aligned_inputs(X_a, X_b, ids_a, ids_b)
     n_samples = X_a.shape[0]
     if n_samples < 3:
@@ -217,7 +228,7 @@ def replicate_stability(
     boot_scores = []
     if n_bootstrap_ci is not None:
         boot_scores = _bootstrap_replicate(
-            rdm_a, rdm_b, valid, n_samples, n_bootstrap_ci, method, seed
+            rdm_a, rdm_b, valid, n_samples, n_bootstrap_ci, method, seed, verbose=verbose
         )
     return _finish(estimate, return_type, boot_scores, n_bootstrap_ci, ci, metadata, ())
 
@@ -235,6 +246,7 @@ def paired_rdm_result(
     ci: float,
     seed: Optional[int],
     drift: bool = False,
+    verbose: bool = False,
 ) -> StabilityResult:
     """
     Structured result for RDM similarity (or drift) of two paired inputs.
@@ -246,7 +258,9 @@ def paired_rdm_result(
     if n_bootstrap_ci is not None and X.shape[0] >= 3:
         handled = _apply_pair_policy(pdist(X, metric=metric), pdist(Y, metric=metric), nan_policy)
         if handled is not None:
-            boot_scores = _bootstrap_replicate(*handled, X.shape[0], n_bootstrap_ci, method, seed)
+            boot_scores = _bootstrap_replicate(
+                *handled, X.shape[0], n_bootstrap_ci, method, seed, verbose=verbose
+            )
     if drift:
         boot_scores = [1.0 - score for score in boot_scores]
     metadata = result_metadata(
@@ -264,7 +278,17 @@ def paired_rdm_result(
 
 
 def paired_rdm_estimator(
-    estimator, X, Y, metric, method, n_bootstrap_ci, ci, seed, nan_policy, return_type
+    estimator,
+    X,
+    Y,
+    metric,
+    method,
+    n_bootstrap_ci,
+    ci,
+    seed,
+    nan_policy,
+    return_type,
+    verbose=False,
 ):
     """
     Shared body of ``shesha.rdm_similarity``, ``shesha.sim.rdm_similarity``
@@ -273,6 +297,7 @@ def paired_rdm_estimator(
     """
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
     validate_ci(ci)
+    validate_bool(verbose, "verbose")
     X = as_2d_array(X, "X")
     Y = as_2d_array(Y, "Y")
     validate_paired_samples(X, Y)
@@ -292,10 +317,13 @@ def paired_rdm_estimator(
             ci=ci,
             seed=seed,
             drift=drift,
+            verbose=verbose,
             **options,
         )
     if n_bootstrap_ci is not None:
-        return bootstrap_ci_two_sample(point, n_bootstrap_ci, ci, seed, X, Y, **options)
+        return bootstrap_ci_two_sample(
+            point, n_bootstrap_ci, ci, seed, X, Y, verbose=verbose, **options
+        )
     return point(X, Y, **options)
 
 
@@ -303,17 +331,19 @@ def _rdm_drift_point(X, Y, **options) -> float:
     return 1.0 - rdm_similarity_impl(X, Y, **options)
 
 
-def _bootstrap_replicate(rdm_a, rdm_b, valid, n_samples, n_bootstrap, method, seed):
+def _bootstrap_replicate(rdm_a, rdm_b, valid, n_samples, n_bootstrap, method, seed, verbose=False):
     rng = np.random.default_rng(seed)
     pairs = np.triu_indices(n_samples, k=1)
+    start = time.perf_counter()
     scores = []
-    for _ in range(n_bootstrap):
+    for step in range(1, n_bootstrap + 1):
         rows = rng.choice(n_samples, n_samples, replace=True)
         index = resampled_pair_index(rows, n_samples, pairs)
         index = index[valid[index]]
         score = rowwise_correlation(rdm_a[index], rdm_b[index], method)[0]
         if np.isfinite(score):
             scores.append(float(score))
+        report_progress(step, n_bootstrap, start, verbose=verbose)
     return scores
 
 
@@ -323,8 +353,8 @@ def _bootstrap_replicate(rdm_a, rdm_b, valid, n_samples, n_bootstrap, method, se
 
 
 def anchor_profile_stability(
-    X_a: np.ndarray,
-    X_b: np.ndarray,
+    X_a: ArrayLike2D,
+    X_b: ArrayLike2D,
     anchor_ids: Sequence,
     probe_ids: Optional[Sequence] = None,
     *,
@@ -337,6 +367,7 @@ def anchor_profile_stability(
     seed: Optional[int] = None,
     nan_policy: Literal["raise", "omit", "propagate", "replace"] = "raise",
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, StabilityResult]:
     """
     Matched anchor-profile stability.
@@ -349,9 +380,10 @@ def anchor_profile_stability(
 
     Parameters
     ----------
-    X_a, X_b : np.ndarray
+    X_a, X_b : np.ndarray or pd.DataFrame
         Replicate representations of shape (n_samples, n_features_a) and
-        (n_samples, n_features_b).
+        (n_samples, n_features_b). DataFrames are converted positionally;
+        pass ``ids_a``/``ids_b`` for ID alignment.
     anchor_ids : sequence
         Anchor observations. Identifiers from ``ids_a`` when identifiers are
         given, otherwise integer row indices.
@@ -379,6 +411,9 @@ def anchor_profile_stability(
     return_type : {'float', 'result'}, default='float'
         ``'result'`` returns a :class:`~shesha.StabilityResult` whose
         ``component_scores`` are the per-anchor correlations.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -394,7 +429,7 @@ def anchor_profile_stability(
     >>> X_b = latent + 0.3 * rng.standard_normal((300, 10))
     >>> score = anchor_profile_stability(X_a, X_b, anchor_ids=np.arange(20))
     """
-    _validate_options(metric, method, n_bootstrap_ci, ci, nan_policy, return_type)
+    _validate_options(metric, method, n_bootstrap_ci, ci, nan_policy, return_type, verbose)
     X_a, X_b, ids = _aligned_inputs(X_a, X_b, ids_a, ids_b)
     anchors, probes = _anchor_probe_positions(anchor_ids, probe_ids, ids, X_a.shape[0])
 
@@ -433,7 +468,9 @@ def anchor_profile_stability(
 
     boot_scores = []
     if n_bootstrap_ci is not None:
-        boot_scores = _bootstrap_anchor(D_a, D_b, valid, n_bootstrap_ci, method, seed)
+        boot_scores = _bootstrap_anchor(
+            D_a, D_b, valid, n_bootstrap_ci, method, seed, verbose=verbose
+        )
     return _finish(
         estimate, return_type, boot_scores, n_bootstrap_ci, ci, metadata, notes, anchor_scores
     )
@@ -464,14 +501,16 @@ def _anchor_scores(D_a, D_b, valid, method):
     )
 
 
-def _bootstrap_anchor(D_a, D_b, valid, n_bootstrap, method, seed):
+def _bootstrap_anchor(D_a, D_b, valid, n_bootstrap, method, seed, verbose=False):
     rng = np.random.default_rng(seed)
     n_probes = D_a.shape[1]
+    start = time.perf_counter()
     scores = []
-    for _ in range(n_bootstrap):
+    for step in range(1, n_bootstrap + 1):
         columns = rng.choice(n_probes, n_probes, replace=True)
         per_anchor = _anchor_scores(D_a[:, columns], D_b[:, columns], valid[:, columns], method)
         per_anchor = per_anchor[np.isfinite(per_anchor)]
         if per_anchor.size:
             scores.append(float(np.mean(per_anchor)))
+        report_progress(step, n_bootstrap, start, verbose=verbose)
     return scores

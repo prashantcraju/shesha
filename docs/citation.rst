@@ -83,7 +83,7 @@ Centered kernel alignment (``sim.cka``, ``sim.cka_linear``, ``sim.cka_debiased``
      url = {https://proceedings.mlr.press/v97/kornblith19a.html}
    }
 
-Participation ratio (``participation_ratio``):
+Participation ratio (``participation_ratio``, ``spectral_profile``):
 
 .. code-block:: bibtex
 
@@ -96,6 +96,43 @@ Participation ratio (``participation_ratio``):
      year = {2017},
      journal = {bioRxiv},
      month = nov
+   }
+
+Effective rank (``spectral_profile``):
+
+.. code-block:: bibtex
+
+   @inproceedings{roy2007,
+     author = {Roy, Olivier and Vetterli, Martin},
+     booktitle = {2007 15th European Signal Processing Conference},
+     title = {The effective rank: A measure of effective dimensionality},
+     year = {2007},
+     pages = {606-610}
+   }
+
+Haar-random orthogonal matrices (``rotation_profile``) and exact Monte Carlo permutation p-values (``feature_permutation_null``):
+
+.. code-block:: bibtex
+
+   @article{Mezzadri2007,
+     title = {How to generate random matrices from the classical compact groups},
+     author = {Mezzadri, Francesco},
+     journal = {Notices of the American Mathematical Society},
+     volume = {54},
+     number = {5},
+     pages = {592--604},
+     year = {2007}
+   }
+
+   @article{Phipson2010,
+     title = {Permutation P-values should never be zero: calculating exact P-values when permutations are randomly drawn},
+     author = {Phipson, Belinda and Smyth, Gordon K.},
+     journal = {Statistical Applications in Genetics and Molecular Biology},
+     volume = {9},
+     number = {1},
+     pages = {Article 39},
+     year = {2010},
+     doi = {10.2202/1544-6115.1585}
    }
 
 DOI: `10.5281/zenodo.18227453 <https://doi.org/10.5281/zenodo.18227453>`_

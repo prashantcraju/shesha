@@ -20,7 +20,9 @@ from ._resample import data_interval_result
 from ._result import StabilityResult, validate_return_type
 from ._utils import bootstrap_ci_bio
 from ._validate import (
+    ArrayLike2D,
     as_2d_array,
+    validate_bool,
     validate_ci,
     validate_metric,
     validate_positive_float,
@@ -59,8 +61,8 @@ def _stable_label_seed(label: object, base_seed: int) -> int:
 
 
 def perturbation_coherence(
-    X_control: np.ndarray,
-    X_perturbed: np.ndarray,
+    X_control: ArrayLike2D,
+    X_perturbed: ArrayLike2D,
     method: Literal["standard", "whitened", "knn"] = "standard",
     metric: Literal["cosine", "euclidean"] = "cosine",
     k: int = 50,
@@ -70,6 +72,7 @@ def perturbation_coherence(
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Perturbation coherence: consistency of perturbation effects across samples.
@@ -81,9 +84,9 @@ def perturbation_coherence(
 
     Parameters
     ----------
-    X_control : np.ndarray
+    X_control : np.ndarray or pd.DataFrame
         Control population embeddings, shape (n_control, n_features).
-    X_perturbed : np.ndarray
+    X_perturbed : np.ndarray or pd.DataFrame
         Perturbed population embeddings, shape (n_perturbed, n_features).
     method : {'standard', 'whitened', 'knn'}, default='standard'
         Method for computing coherence:
@@ -109,6 +112,9 @@ def perturbation_coherence(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -145,6 +151,7 @@ def perturbation_coherence(
     - k-NN: Local centroid of k nearest control cells for each perturbed cell
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
             perturbation_coherence,
@@ -165,6 +172,7 @@ def perturbation_coherence(
             monte_carlo_se=(
                 0.0 if max_samples is None or len(X_perturbed) <= max_samples else np.nan
             ),
+            verbose=verbose,
         )
 
     validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
@@ -191,6 +199,7 @@ def perturbation_coherence(
             seed,
             X_control,
             X_perturbed,
+            verbose=verbose,
             method=method,
             metric=metric,
             k=k,
@@ -355,22 +364,23 @@ def compute_coherence(
 
 
 def perturbation_effect_size(
-    X_control: np.ndarray,
-    X_perturbed: np.ndarray,
+    X_control: ArrayLike2D,
+    X_perturbed: ArrayLike2D,
     metric: Literal["euclidean", "cohen"] = "euclidean",
     n_bootstrap_ci: Optional[int] = None,
     ci: float = 0.95,
     seed: Optional[int] = None,
     return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
 ) -> Union[float, dict, StabilityResult]:
     """
     Compute the magnitude of the perturbation effect.
 
     Parameters
     ----------
-    X_control : np.ndarray
+    X_control : np.ndarray or pd.DataFrame
         Control population embeddings.
-    X_perturbed : np.ndarray
+    X_perturbed : np.ndarray or pd.DataFrame
         Perturbed population embeddings.
     metric : str, default="euclidean"
         - 'euclidean': Raw L2 distance between centroids (Magnitude).
@@ -388,6 +398,9 @@ def perturbation_effect_size(
         ``'result'`` returns a :class:`~shesha.StabilityResult` with the
         full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, its data
         interval.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
 
     Returns
     -------
@@ -397,6 +410,7 @@ def perturbation_effect_size(
         'std', 'n_bootstraps', 'ci_level'.
     """
     validate_return_type(return_type)
+    validate_bool(verbose, "verbose")
     if return_type == "result":
         return data_interval_result(
             perturbation_effect_size,
@@ -407,10 +421,19 @@ def perturbation_effect_size(
             ci,
             resample="independent",
             bounds=(0.0, np.inf),
+            verbose=verbose,
         )
 
-    X_control = np.asarray(X_control, dtype=np.float64)
-    X_perturbed = np.asarray(X_perturbed, dtype=np.float64)
+    validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
+    validate_ci(ci)
+    validate_metric(metric, ("euclidean", "cohen"))
+    X_control = as_2d_array(X_control, "X_control")
+    X_perturbed = as_2d_array(X_perturbed, "X_perturbed")
+    if X_control.shape[1] != X_perturbed.shape[1]:
+        raise ValueError(
+            f"Feature dimensions must match: control has {X_control.shape[1]}, "
+            f"perturbed has {X_perturbed.shape[1]}"
+        )
 
     if n_bootstrap_ci is not None:
         return bootstrap_ci_bio(
@@ -420,6 +443,7 @@ def perturbation_effect_size(
             seed,
             X_control,
             X_perturbed,
+            verbose=verbose,
             metric=metric,
         )
 
@@ -696,7 +720,7 @@ def _perturbation_coherence_knn(
     except ImportError:
         raise ImportError(
             "perturbation_coherence with method='knn' requires scikit-learn. "
-            "Install with: pip install scikit-learn"
+            'Install with: pip install "shesha-geometry[bio]" (or pip install scikit-learn)'
         )
 
     if len(X_control) < k:
@@ -1115,7 +1139,8 @@ def discordance(
             from statsmodels.nonparametric.smoothers_lowess import lowess
         except ImportError:
             raise ImportError(
-                "method='loess' requires statsmodels. " "Install with: pip install statsmodels"
+                "method='loess' requires statsmodels. "
+                'Install with: pip install "shesha-geometry[loess]" (or pip install statsmodels)'
             )
         fitted = lowess(coh, mag, frac=loess_frac, return_sorted=False)
         resid = coh - fitted

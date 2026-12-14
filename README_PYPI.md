@@ -25,10 +25,18 @@ Shesha measures the geometric stability of high-dimensional representations by q
 pip install shesha-geometry
 ```
 
-For single-cell biology workflows (`shesha.bio`), install with the `bio` extra, which adds `anndata` and `scikit-learn`:
+All core metrics (including supervised metrics such as `lda_stability`) run on the core dependencies (`numpy`, `scipy`, `pandas`) alone and do not require `scikit-learn`.
+
+For single-cell biology workflows (`shesha.bio`), install with the `bio` extra, which adds `anndata` (for `AnnData` wrappers) and `scikit-learn` (for k-NN perturbation coherence, `method="knn"`):
 
 ```bash
-pip install shesha-geometry[bio]
+pip install "shesha-geometry[bio]"
+```
+
+For LOESS residuals in `shesha.bio.discordance(..., method="loess")`, install the `loess` extra (`statsmodels`):
+
+```bash
+pip install "shesha-geometry[loess]"
 ```
 
 ## Quick Start
@@ -54,6 +62,7 @@ For the full API reference, installation guide, and usage examples, see the [doc
 Explore `shesha` with these interactive notebooks (most take < 5 minutes; the vision tutorial is longer because it loads several pretrained models):
 
 * [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/prashantcraju/shesha/blob/main/tutorials/llm_embeddings_tutorial.ipynb) **LLM Embeddings** - Analyze embedding stability across layers and models using `feature_split`.
+* [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/prashantcraju/shesha/blob/main/tutorials/spectral_profile_tutorial.ipynb) **Spectral & Rotation Profiles** - Diagnose effective dimensionality, basis alignment, and permutation nulls with `spectral_profile`, `rotation_profile`, and `feature_permutation_null`.
 * [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/prashantcraju/shesha/blob/main/tutorials/steering_vectors_tutorial.ipynb) **Steering Vectors** - Compute steering vectors from contrastive pairs and measure their consistency.
 * [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/prashantcraju/shesha/blob/main/tutorials/vision_models_tutorial.ipynb) **Vision Models** - Compare geometric stability across ResNets, ViTs, and other architectures.
 * [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/prashantcraju/shesha/blob/main/tutorials/drift_tutorial.ipynb) **Representational Drift** - Measure drift from Gaussian noise injection and LoRA fine-tuning.
@@ -95,13 +104,14 @@ If you use the supervised variants (`supervised_alignment`, `lda_stability`, `va
 If you use the `shesha.bio` module, please also cite:
 ```bibtex
 @article{raju2026crispr,
-  title = {Directional coherence and effect magnitude in single-cell CRISPR perturbation responses},
+  title = {Directional coherence and effect magnitude in single-cell {CRISPR} perturbation responses},
   author = {Raju, Prashant C.},
   journal = {arXiv preprint arXiv:2604.16642},
   year = {2026}
 }
 ```
 
+If you use `sim.cka`, `sim.cka_linear`, `sim.cka_debiased`, `compute_rdm`, `rdm_similarity`, `rdm_drift`, `sim.rdm_similarity`, `participation_ratio`, `spectral_profile`, `rotation_profile`, or `feature_permutation_null`, please also cite the original authors. BibTeX is in the [citation guide](https://shesha-geometry.readthedocs.io/en/latest/citation.html).
 
 ## License
 

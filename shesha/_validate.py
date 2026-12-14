@@ -9,6 +9,7 @@ import warnings
 from typing import Optional, Sequence, Tuple, Union
 
 import numpy as np
+import pandas as pd
 
 try:
     from typing import Literal
@@ -16,6 +17,7 @@ except ImportError:
     from typing_extensions import Literal
 
 
+ArrayLike2D = Union[np.ndarray, pd.DataFrame]
 NanPolicy = Literal["replace", "raise", "omit", "propagate"]
 
 NAN_POLICIES = ("replace", "raise", "omit", "propagate")
@@ -27,14 +29,36 @@ NAN_REPLACE_WARNING = (
 )
 
 
+def _dataframe_to_2d_float(df: pd.DataFrame, name: str) -> np.ndarray:
+    """Convert a numeric DataFrame to a 2-D float64 array positionally."""
+    bad_cols = [
+        col
+        for col, dtype in zip(df.columns, df.dtypes)
+        if not (
+            (pd.api.types.is_numeric_dtype(dtype) or pd.api.types.is_bool_dtype(dtype))
+            and not pd.api.types.is_complex_dtype(dtype)
+        )
+    ]
+    if bad_cols:
+        preview = ", ".join(repr(col) for col in bad_cols[:5])
+        suffix = f" (and {len(bad_cols) - 5} more)" if len(bad_cols) > 5 else ""
+        raise ValueError(f"{name} contains non-numeric column(s): {preview}{suffix}")
+    return np.ascontiguousarray(df.to_numpy(dtype=np.float64, na_value=np.nan), dtype=np.float64)
+
+
 def as_2d_array(
     X,
     name: str = "X",
     *,
     require_finite: bool = True,
 ) -> np.ndarray:
-    """Convert ``X`` to a finite 2-D float64 array."""
-    array = np.asarray(X, dtype=np.float64)
+    """Convert ``X`` (array-like or numeric DataFrame) to a finite 2-D float64 array."""
+    if isinstance(X, pd.DataFrame):
+        array = _dataframe_to_2d_float(X, name)
+    elif isinstance(X, pd.Series):
+        raise ValueError(f"{name} must be a 2-dimensional array, got shape {X.shape}")
+    else:
+        array = np.asarray(X, dtype=np.float64)
     if array.ndim != 2:
         raise ValueError(f"{name} must be a 2-dimensional array, got shape {array.shape}")
     if require_finite and not np.all(np.isfinite(array)):
@@ -43,8 +67,15 @@ def as_2d_array(
 
 
 def as_label_array(y, n_samples: int, name: str = "y") -> np.ndarray:
-    """Convert labels to a 1-D array whose length matches ``n_samples``."""
-    labels = np.asarray(y)
+    """Convert labels (array-like or pandas Series) to a 1-D array matching ``n_samples``."""
+    if isinstance(y, pd.DataFrame):
+        raise ValueError(f"{name} must be a 1-dimensional array, got shape {y.shape}")
+    if isinstance(y, (pd.Series, pd.Index)):
+        if bool(pd.isna(y).any()):
+            raise ValueError(f"{name} must not contain missing values")
+        labels = y.to_numpy()
+    else:
+        labels = np.asarray(y)
     if labels.ndim != 1:
         raise ValueError(f"{name} must be a 1-dimensional array, got shape {labels.shape}")
     if labels.shape[0] != n_samples:
@@ -52,6 +83,15 @@ def as_label_array(y, n_samples: int, name: str = "y") -> np.ndarray:
             f"{name} length ({labels.shape[0]}) must match number of samples ({n_samples})"
         )
     return labels
+
+
+def as_resample_array(arg, name: str = "input") -> np.ndarray:
+    """Convert a DataFrame, Series, Index, or array-like to a row-indexable ndarray."""
+    if isinstance(arg, pd.DataFrame):
+        return _dataframe_to_2d_float(arg, name)
+    if isinstance(arg, (pd.Series, pd.Index)):
+        return arg.to_numpy()
+    return np.asarray(arg)
 
 
 def validate_class_counts(y: np.ndarray, minimum: int = 2) -> None:
@@ -79,7 +119,14 @@ def validate_paired_samples(
 
 
 def _as_id_array(ids, n_samples: int, name: str) -> np.ndarray:
-    ids = np.asarray(ids)
+    if isinstance(ids, pd.DataFrame):
+        raise ValueError(f"{name} must be a 1-dimensional array, got shape {ids.shape}")
+    if isinstance(ids, (pd.Series, pd.Index)):
+        if bool(pd.isna(ids).any()):
+            raise ValueError(f"{name} must not contain missing values")
+        ids = ids.to_numpy()
+    else:
+        ids = np.asarray(ids)
     if ids.ndim != 1:
         raise ValueError(f"{name} must be a 1-dimensional array, got shape {ids.shape}")
     if ids.shape[0] != n_samples:
@@ -126,7 +173,14 @@ def align_paired_ids(
 
 def resolve_positions(selection, ids: Optional[np.ndarray], n_samples: int, name: str):
     """Map identifiers (or integer row indices when ``ids`` is None) to rows."""
-    selection = np.asarray(selection)
+    if isinstance(selection, pd.DataFrame):
+        raise ValueError(f"{name} must be a non-empty 1-dimensional sequence")
+    if isinstance(selection, (pd.Series, pd.Index)):
+        if bool(pd.isna(selection).any()):
+            raise ValueError(f"{name} must not contain missing values")
+        selection = selection.to_numpy()
+    else:
+        selection = np.asarray(selection)
     if selection.ndim != 1 or selection.size == 0:
         raise ValueError(f"{name} must be a non-empty 1-dimensional sequence")
     if ids is not None:
@@ -146,6 +200,13 @@ def resolve_positions(selection, ids: Optional[np.ndarray], n_samples: int, name
     if np.unique(positions).size != positions.size:
         raise ValueError(f"{name} must not contain duplicates")
     return positions
+
+
+def validate_bool(value: object, name: str) -> bool:
+    """Require an explicit boolean value."""
+    if not isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must be a boolean, got {value!r}")
+    return bool(value)
 
 
 def validate_metric(metric: str, allowed: Sequence[str], name: str = "metric") -> None:

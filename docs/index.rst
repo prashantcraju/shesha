@@ -39,6 +39,7 @@ representations via self-consistency of Representational Dissimilarity Matrices 
 
    api/core
    api/replicate
+   api/profile
    api/bio
    api/sim
    api/diagnostics

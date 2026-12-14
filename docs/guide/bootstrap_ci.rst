@@ -197,3 +197,20 @@ Pass ``seed`` for deterministic results:
    result1 = shesha.feature_split(X, n_bootstrap_ci=1000, seed=320)
    result2 = shesha.feature_split(X, n_bootstrap_ci=1000, seed=320)
    assert result1 == result2  # identical
+
+Progress reporting
+------------------
+
+Pass ``verbose=True`` to print periodic progress updates (about every 10% and
+on completion, with elapsed time) during bootstrap CI or half-sample interval
+computation. Setting ``verbose=True`` does not affect numerical results or
+random streams, and prints nothing when ``n_bootstrap_ci`` is ``None``:
+
+.. code-block:: python
+
+   result = shesha.feature_split(
+       X, n_splits=30, seed=320, n_bootstrap_ci=1000, return_type="result", verbose=True
+   )
+   # [bootstrap] 100/1000 (10%) - 0.4s
+   # ...
+   # [bootstrap] 1000/1000 (100%) - 4.1s
