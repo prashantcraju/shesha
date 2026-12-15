@@ -4,7 +4,14 @@ All notable changes to the `shesha` package will be documented in this file.
 
 ## [Unreleased]
 
-No unreleased changes.
+### Added
+
+- **Scientific regression tests (`tests/test_scientific_regression.py`, #31)**: comprehensive regression suite verifying ID alignment restoration (including simultaneous permutations of both replicates, `MultiIndex`/Series/string/int IDs, and `nan_policy="omit"`), collapse of correspondence for misordered unlabeled rows and explicit rejection of incomplete/mismatched IDs, exact unity for identical replicates and geometric invariances, strict monotonic degradation under increasing noise across matched-replicate, similarity, and feature-split estimators, and explicit handling of duplicate observations, partial/complete distance ties, and missing IDs.
+
+### Fixed
+
+- **Missing ID and label validation (`shesha/_validate.py`, #31)**: `ids_a`, `ids_b`, `anchor_ids`, `probe_ids`, and label arrays `y` now uniformly reject `None`, `np.nan`, `pd.NA`, and `NaT` across Python lists (including mixed string/NaN lists before NumPy string coercion), NumPy arrays, `pandas.Series`, `pandas.Index`, and `pandas.MultiIndex`.
+- **Constant-RDM warning in `replicate_stability` (`shesha/replicate.py`, #31)**: `replicate_stability(..., return_type="result")` now records an explicit warning when all pairwise distances are tied or fewer than 3 valid pairs remain.
 
 ---
 
