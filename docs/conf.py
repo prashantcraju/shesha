@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.abspath(".."))
 
 # -- Project information -----------------------------------------------------
 project = "Shesha"
-copyright = "2026, Prashant C. Raju"
+copyright = "2026-2027, Prashant C. Raju"
 author = "Prashant C. Raju"
 
 from shesha import __version__  # noqa: E402
