@@ -18,17 +18,25 @@ transformations and isotropic scaling; widely used for comparing neural network 
    similarity = sim.cka(layer_a, layer_b)
    similarity_debiased = sim.cka(layer_a, layer_b, debiased=True)
 
-Procrustes similarity
----------------------
+Procrustes similarity and disparity
+-----------------------------------
 
 :func:`shesha.sim.procrustes_similarity` finds the best orthogonal alignment between
-two representations and returns one minus the squared residual normalized by
-their total energy. More sensitive to outliers than CKA (~6× more false alarms
-in stable regimes).
+two representations of the same shape and returns one minus the squared residual
+normalized by their total energy. More sensitive to outliers than CKA (~6× more
+false alarms in stable regimes).
+
+:func:`shesha.sim.procrustes_disparity` (also exported as
+:func:`shesha.procrustes_disparity`) returns the residual Frobenius norm
+:math:`\|\tilde{X} - \tilde{Y} R\|_F` after optimal orthogonal alignment,
+supporting different feature dimensions via zero-padding. With ``scale=True``
+(default), values lie in :math:`[0, \sqrt{2}]` and satisfy
+``procrustes_similarity(X, Y) == 1 - disparity**2 / 2`` on same-shape inputs.
 
 .. code-block:: python
 
    similarity = sim.procrustes_similarity(X, Y)
+   disparity = sim.procrustes_disparity(X, Y)
 
 RDM similarity (sim module)
 ----------------------------

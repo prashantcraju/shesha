@@ -10,6 +10,7 @@ import warnings
 from typing import List, Optional, Tuple, Union
 
 import numpy as np
+from scipy.linalg import orthogonal_procrustes
 from scipy.spatial.distance import cdist, pdist
 from scipy.stats import rankdata, spearmanr
 
@@ -30,7 +31,7 @@ from ._result import (
     result_metadata,
     validate_return_type,
 )
-from ._utils import bootstrap_ci, report_progress
+from ._utils import bootstrap_ci, bootstrap_ci_two_sample, report_progress
 from ._validate import (
     ArrayLike2D,
     apply_nan_policy,
@@ -42,6 +43,7 @@ from ._validate import (
     validate_fraction,
     validate_metric,
     validate_nan_policy,
+    validate_paired_samples,
     validate_positive_float,
     validate_positive_int,
 )
@@ -80,6 +82,7 @@ __all__ = [
     # Drift metrics
     "rdm_similarity",
     "rdm_drift",
+    "procrustes_disparity",
     # Dimensionality
     "participation_ratio",
     # Utilities
@@ -1753,6 +1756,231 @@ def rdm_drift(
         return_type,
         verbose=verbose,
     )
+
+
+def _prepare_procrustes_matrix(X: np.ndarray, center: bool, scale: bool) -> Optional[np.ndarray]:
+    """Center and optionally unit-Frobenius-scale ``X``; return None if unscalable."""
+    raw_norm = float(np.linalg.norm(X, "fro"))
+    if center:
+        X = X - X.mean(axis=0)
+    norm = float(np.linalg.norm(X, "fro"))
+    is_zero = norm == 0.0 or (center and norm <= EPS * raw_norm)
+    if is_zero:
+        return None if scale else np.zeros_like(X)
+    if scale:
+        scaled = X / norm
+        return scaled if np.all(np.isfinite(scaled)) else None
+    return X
+
+
+def _pad_procrustes_pair(X: np.ndarray, Y: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Zero-pad the narrower matrix along columns so ``X`` and ``Y`` share width."""
+    d_x, d_y = X.shape[1], Y.shape[1]
+    if d_x == d_y:
+        return X, Y
+    n_samples = X.shape[0]
+    if d_x < d_y:
+        X = np.hstack([X, np.zeros((n_samples, d_y - d_x), dtype=np.float64)])
+    else:
+        Y = np.hstack([Y, np.zeros((n_samples, d_x - d_y), dtype=np.float64)])
+    return X, Y
+
+
+def _procrustes_disparity_point(
+    X: np.ndarray,
+    Y: np.ndarray,
+    center: bool = True,
+    scale: bool = True,
+) -> float:
+    """Compute the Procrustes residual Frobenius norm on validated 2-D arrays."""
+    if X.size == 0 or Y.size == 0:
+        return np.nan
+    X_prep = _prepare_procrustes_matrix(X, center=center, scale=scale)
+    Y_prep = _prepare_procrustes_matrix(Y, center=center, scale=scale)
+    if X_prep is None or Y_prep is None:
+        return np.nan
+    X_pad, Y_pad = _pad_procrustes_pair(X_prep, Y_prep)
+    try:
+        R, _ = orthogonal_procrustes(Y_pad, X_pad)
+    except np.linalg.LinAlgError:
+        return np.nan
+    disparity = float(np.linalg.norm(X_pad - Y_pad @ R, "fro"))
+    if not np.isfinite(disparity):
+        return np.nan
+    if scale:
+        return float(np.clip(disparity, 0.0, np.sqrt(2.0)))
+    return max(0.0, disparity)
+
+
+def _procrustes_disparity_result(
+    X: ArrayLike2D,
+    Y: ArrayLike2D,
+    center: bool,
+    scale: bool,
+    n_bootstrap_ci: Optional[int],
+    ci: float,
+    seed: Optional[int],
+    verbose: bool,
+) -> StabilityResult:
+    """Structured result for ``procrustes_disparity``."""
+    X_arr = as_2d_array(X, "X")
+    Y_arr = as_2d_array(Y, "Y")
+    validate_paired_samples(X_arr, Y_arr)
+    bounds = (0.0, float(np.sqrt(2.0))) if scale else (0.0, np.inf)
+    if scale:
+        func = procrustes_disparity
+    else:
+        n_full = X_arr.shape[0]
+
+        def func(a, b, **kwargs):
+            val = procrustes_disparity(a, b, **kwargs)
+            if a.shape[0] == n_full or a.shape[0] == 0:
+                return val
+            return float(np.sqrt(n_full / a.shape[0]) * val)
+
+    return data_interval_result(
+        func,
+        "procrustes_disparity",
+        (X_arr, Y_arr),
+        {"center": center, "scale": scale, "seed": seed},
+        n_bootstrap_ci,
+        ci,
+        bounds=bounds,
+        verbose=verbose,
+    )
+
+
+def procrustes_disparity(
+    X: ArrayLike2D,
+    Y: ArrayLike2D,
+    center: bool = True,
+    scale: bool = True,
+    n_bootstrap_ci: Optional[int] = None,
+    ci: float = 0.95,
+    seed: Optional[int] = None,
+    return_type: Literal["float", "result"] = "float",
+    verbose: bool = False,
+) -> Union[float, dict, StabilityResult]:
+    """
+    Orthogonal Procrustes disparity between two representations.
+
+    Finds the optimal orthogonal transformation ``R`` aligning ``Y`` to ``X``
+    and returns the Frobenius residual norm ``||X_tilde - Y_tilde @ R||_F``
+    after optional column centering and unit Frobenius normalization. When
+    ``X`` and ``Y`` have different feature counts, the narrower matrix is
+    zero-padded to ``max(n_features_x, n_features_y)``.
+
+    Parameters
+    ----------
+    X : np.ndarray or pd.DataFrame
+        First representation matrix of shape (n_samples, n_features_x).
+    Y : np.ndarray or pd.DataFrame
+        Second representation matrix of shape (n_samples, n_features_y).
+        Must have the same number of samples as ``X``.
+    center : bool, default=True
+        If True, subtract feature means from both matrices before alignment.
+    scale : bool, default=True
+        If True, normalize both matrices to unit Frobenius norm before
+        alignment.
+    n_bootstrap_ci : int, optional
+        If provided, compute bootstrap confidence interval by resampling
+        paired observations this many times.
+    ci : float, default=0.95
+        Confidence level for the interval.
+    seed : int, optional
+        Random seed for bootstrap reproducibility.
+    return_type : {'float', 'result'}, default='float'
+        ``'result'`` returns a :class:`~shesha.StabilityResult` with the
+        full-data ``estimate`` and, when ``n_bootstrap_ci`` is set, a
+        half-sample data interval without replacement.
+    verbose : bool, default=False
+        If True, print periodic progress updates during bootstrap CI
+        computation.
+
+    Returns
+    -------
+    float or dict or StabilityResult
+        If ``n_bootstrap_ci`` is None and ``return_type='float'``:
+        Procrustes residual Frobenius norm. Range is ``[0, sqrt(2)]`` when
+        ``scale=True`` (0 indicates exact alignment up to orthogonal
+        transformation; ``sqrt(2)`` indicates orthogonal column spaces) and
+        ``[0, inf)`` when ``scale=False``. Returns NaN when ``scale=True``
+        and either matrix has zero norm (for example constant data under
+        ``center=True``) or empty shape.
+        If ``n_bootstrap_ci`` is set with ``return_type='float'``: dict with
+        keys 'mean', 'ci_low', 'ci_high', 'std', 'n_bootstraps', 'ci_level'.
+        If ``return_type='result'``: a :class:`~shesha.StabilityResult`.
+
+    Notes
+    -----
+    With ``center=True`` and ``scale=True``, ``procrustes_disparity`` is a
+    symmetric metric (invariant to translations, isotropic rescaling, and
+    orthogonal transformations including reflections, and satisfying the
+    triangle inequality; Williams et al., 2021).
+
+    When ``X`` and ``Y`` have the same shape and no constant features, it
+    relates directly to :func:`shesha.sim.procrustes_similarity`:
+    with ``scale=True``, ``procrustes_similarity(X, Y) == 1 - d**2 / 2``
+    where ``d = procrustes_disparity(X, Y)``.
+
+    When ``scale=False``, the raw Frobenius norm grows as ``sqrt(n_samples)``;
+    with ``return_type='result'``, half-sample estimates of size ``m`` are
+    rescaled by ``sqrt(n / m)`` before reflection so the data interval lies on
+    the ``n``-sample scale. As with ``procrustes_similarity``, Procrustes
+    alignment carries finite-sample bias when feature dimensionality is large
+    relative to ``n_samples``; check convergence with
+    :func:`shesha.subsample_convergence`.
+
+    See Also
+    --------
+    shesha.sim.procrustes_similarity : Normalized similarity score in [0, 1]
+    rdm_drift : Representational drift based on RDM correlation
+    rdm_similarity : Representational similarity based on RDM correlation
+
+    References
+    ----------
+    Schönemann, P. H. (1966). A generalized solution of the orthogonal
+    Procrustes problem. Psychometrika, 31(1), 1-10.
+
+    Williams, A. H., Kunz, E., Kornblith, S., & Linderman, S. W. (2021).
+    Generalized shape metrics on neural representations. NeurIPS 2021.
+
+    Examples
+    --------
+    >>> rng = np.random.default_rng(0)
+    >>> X = rng.standard_normal((100, 30))
+    >>> Q = np.linalg.qr(rng.standard_normal((30, 30)))[0]
+    >>> procrustes_disparity(X, X @ Q)  # ~0.0
+    >>> # Also supports different feature dimensions via zero-padding
+    >>> Y = rng.standard_normal((100, 50))
+    >>> disp = procrustes_disparity(X, Y)
+    """
+    validate_return_type(return_type)
+    validate_bool(center, "center")
+    validate_bool(scale, "scale")
+    validate_bool(verbose, "verbose")
+    if return_type == "result":
+        return _procrustes_disparity_result(X, Y, center, scale, n_bootstrap_ci, ci, seed, verbose)
+
+    validate_positive_int(n_bootstrap_ci, "n_bootstrap_ci", allow_none=True)
+    validate_ci(ci)
+    X = as_2d_array(X, "X")
+    Y = as_2d_array(Y, "Y")
+    validate_paired_samples(X, Y)
+
+    if n_bootstrap_ci is not None:
+        return bootstrap_ci_two_sample(
+            _procrustes_disparity_point,
+            n_bootstrap_ci,
+            ci,
+            seed,
+            X,
+            Y,
+            verbose=verbose,
+            center=center,
+            scale=scale,
+        )
+    return _procrustes_disparity_point(X, Y, center=center, scale=scale)
 
 
 # =============================================================================

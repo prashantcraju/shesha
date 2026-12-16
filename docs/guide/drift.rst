@@ -23,6 +23,25 @@ higher means more representational change.
 
    drift = shesha.rdm_drift(X_before, X_after)
 
+Procrustes disparity
+--------------------
+
+:func:`shesha.procrustes_disparity` finds the optimal orthogonal transformation
+``R`` aligning ``Y`` to ``X`` and returns the residual Frobenius norm
+:math:`\|\tilde{X} - \tilde{Y} R\|_F` after optional column centering
+(``center=True``) and unit Frobenius normalization (``scale=True``). If ``X``
+and ``Y`` have different feature counts, the narrower matrix is zero-padded.
+
+With ``scale=True`` (default), values lie in :math:`[0, \sqrt{2}]` (0 means
+exact alignment up to orthogonal transformation; :math:`\sqrt{2}` means
+orthogonal column spaces), and when ``X`` and ``Y`` share the same shape,
+``shesha.sim.procrustes_similarity(X, Y) == 1 - d**2 / 2``. With ``scale=False``,
+the raw Frobenius residual norm in :math:`[0, \infty)` is returned.
+
+.. code-block:: python
+
+   disparity = shesha.procrustes_disparity(X_before, X_after)
+
 Monitoring fine-tuning
 ----------------------
 

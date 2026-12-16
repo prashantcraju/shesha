@@ -135,6 +135,7 @@ intervals on them should not be used for inference. See :doc:`caveats`.
 
    result = shesha.rdm_similarity(X, Y, n_bootstrap_ci=1000, seed=320)
    result = shesha.rdm_drift(X, Y, n_bootstrap_ci=1000, seed=320)
+   result = shesha.procrustes_disparity(X, Y, n_bootstrap_ci=1000, seed=320)
 
 **Bio (perturbation analysis)**
 
@@ -155,12 +156,13 @@ whitened or k-NN coherence CIs.
 .. code-block:: python
 
    from shesha.sim import cka, cka_linear, cka_debiased
-   from shesha.sim import procrustes_similarity, rdm_similarity
+   from shesha.sim import procrustes_disparity, procrustes_similarity, rdm_similarity
 
    result = cka(X, Y, n_bootstrap_ci=1000, seed=320)
    result = cka_linear(X, Y, n_bootstrap_ci=1000, seed=320)
    result = cka_debiased(X, Y, n_bootstrap_ci=1000, seed=320)
    result = procrustes_similarity(X, Y, n_bootstrap_ci=1000, seed=320)
+   result = procrustes_disparity(X, Y, n_bootstrap_ci=1000, seed=320)
    result = rdm_similarity(X, Y, n_bootstrap_ci=1000, seed=320)
 
 Choosing ``n_bootstrap_ci``

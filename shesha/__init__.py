@@ -42,6 +42,7 @@ from .core import (
     lda_stability,
     # Dimensionality
     participation_ratio,
+    procrustes_disparity,
     rdm_drift,
     # Drift metrics
     rdm_similarity,
@@ -96,6 +97,7 @@ __all__ = [
     "lda_stability",
     "rdm_similarity",
     "rdm_drift",
+    "procrustes_disparity",
     "participation_ratio",
     "spectral_profile",
     "SpectralProfile",
