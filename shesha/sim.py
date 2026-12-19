@@ -31,6 +31,7 @@ from ._validate import (
     validate_paired_samples,
     validate_positive_int,
 )
+from .core import procrustes_disparity
 from .replicate import paired_rdm_estimator
 
 __all__ = [
@@ -38,6 +39,7 @@ __all__ = [
     "cka_linear",
     "cka_debiased",
     "procrustes_similarity",
+    "procrustes_disparity",
     "rdm_similarity",
 ]
 
@@ -540,6 +542,11 @@ def procrustes_similarity(
     Unlike CKA, Procrustes requires representations to live in the same
     dimensional space. Invalid shape or non-finite inputs raise ``ValueError``;
     valid but degenerate inputs may return NaN.
+
+    See Also
+    --------
+    procrustes_disparity : Residual Frobenius norm after Procrustes alignment
+        (supports different feature dimensions via zero-padding)
 
     References
     ----------

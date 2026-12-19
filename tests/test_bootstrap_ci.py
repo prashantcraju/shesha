@@ -204,6 +204,28 @@ class TestRdmDriftCI:
         assert isinstance(result, float)
 
 
+class TestProcrustesDisparityCI:
+    def test_returns_dict(self, X, X2):
+        result = shesha.procrustes_disparity(X, X2, n_bootstrap_ci=20, seed=320)
+        assert_valid_ci_dict(result)
+
+    def test_backward_compat(self, X, X2):
+        result = shesha.procrustes_disparity(X, X2)
+        assert isinstance(result, float)
+
+    def test_deterministic(self, X, X2):
+        r1 = shesha.procrustes_disparity(X, X2, n_bootstrap_ci=20, seed=320)
+        r2 = shesha.procrustes_disparity(X, X2, n_bootstrap_ci=20, seed=320)
+        assert r1 == r2
+
+    def test_rotated_copy_near_zero_disparity(self, X):
+        rng = np.random.default_rng(7)
+        Q = np.linalg.qr(rng.standard_normal((50, 50)))[0]
+        Y = X @ Q
+        result = shesha.procrustes_disparity(X, Y, n_bootstrap_ci=30, seed=320)
+        assert result["mean"] < 1e-10
+
+
 # ============================================================================
 # Bio module tests
 # ============================================================================
