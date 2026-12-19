@@ -15,7 +15,22 @@ keywords:
   - geometric stability
   - representation learning
   - representational analysis
+  - representational geometry
+  - representational similarity analysis
   - machine learning
+  - participation ratio
+  - effective dimensionality
+  - effective rank
+  - spectral analysis
+  - eigenspectrum
+  - rank collapse
+  - basis alignment
+  - permutation test
+  - Procrustes analysis
+  - centered kernel alignment
+  - CKA
+  - RDM
+  - representational drift
   - single-cell biology
   - interpretability
   - CRISPR
