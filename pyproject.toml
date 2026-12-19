@@ -13,18 +13,33 @@ authors = [
 ]
 
 keywords = [
-    "shesha",     
-    "geometry",    
+    "shesha",
+    "geometry",
     "representation learning",
     "representation analysis",
     "representational geometry",
     "representational similarity analysis",
-    "neural networks", 
+    "representational dissimilarity matrix",
+    "rsa",
+    "rdm",
+    "neural networks",
     "geometric stability",
     "geometric analysis",
     "manifold analysis",
     "model evaluation",
     "latent space",
+    "participation ratio",
+    "effective dimensionality",
+    "effective rank",
+    "spectral analysis",
+    "eigenspectrum",
+    "rank collapse",
+    "basis alignment",
+    "permutation test",
+    "procrustes analysis",
+    "centered kernel alignment",
+    "cka",
+    "representational drift",
     "single-cell",
     "crispr",
     "perturb-seq",
@@ -38,7 +53,7 @@ keywords = [
     "model steering",
     "ai safety",
     "interpretability",
-    "perturbation analysis"
+    "perturbation analysis",
 ]
 
 classifiers = [
