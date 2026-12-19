@@ -416,6 +416,61 @@ def _validate_method_kwargs(
     return validated
 
 
+def _resolve_preset_methods(
+    preset: Optional[str],
+    include_convergence: bool,
+    X_arr: np.ndarray,
+    y_arr: Optional[np.ndarray],
+    Y_arr: Optional[np.ndarray],
+) -> Tuple[Tuple[str, ...], Dict[str, str]]:
+    """Resolve adaptive preset methods (None, 'fast', or 'all') and skipped entries."""
+    skipped: Dict[str, str] = {}
+    selected: List[str] = list(UNSUPERVISED_FAST if preset == "fast" else UNSUPERVISED_DEFAULT)
+    if include_convergence or preset == "all":
+        selected.append("subsample_convergence")
+    if y_arr is not None:
+        selected.extend(["variance_ratio", "supervised_alignment", "class_separation_ratio"])
+        n_classes = int(np.unique(y_arr).size)
+        if n_classes == 2:
+            selected.append("lda_stability")
+        else:
+            skipped["lda_stability"] = f"Requires exactly 2 classes (got {n_classes})."
+    if Y_arr is not None:
+        selected.extend(["rdm_similarity", "rdm_drift", "cka_linear", "cka_debiased"])
+        if X_arr.shape == Y_arr.shape:
+            selected.append("procrustes_similarity")
+        else:
+            reason = f"Requires identical shapes (X is {X_arr.shape}, Y is {Y_arr.shape})."
+            skipped["procrustes_similarity"] = reason
+    return tuple(selected), skipped
+
+
+def _validate_requested_method(
+    name: Any,
+    y_arr: Optional[np.ndarray],
+    Y_arr: Optional[np.ndarray],
+) -> str:
+    """Validate a single explicit method name against available methods and inputs."""
+    if not isinstance(name, str):
+        raise ValueError(f"Method names must be strings, got {name!r}")
+    if name in DEPRECATED_METHODS:
+        raise ValueError(
+            f"{name!r} is deprecated and excluded from diagnostic_report; "
+            f"use {DEPRECATED_METHODS[name]} instead."
+        )
+    if name not in AVAILABLE_METHODS:
+        raise ValueError(
+            f"Unknown method: {name!r}. "
+            f"Use a preset ({', '.join(METHOD_PRESETS)}) or methods from: "
+            f"{', '.join(AVAILABLE_METHODS)}"
+        )
+    if name in SUPERVISED_METHODS and y_arr is None:
+        raise ValueError(f"Method {name!r} requires labels 'y'")
+    if name in PAIRED_METHODS and Y_arr is None:
+        raise ValueError(f"Method {name!r} requires comparison matrix 'Y'")
+    return name
+
+
 def _resolve_methods(
     methods: Optional[Union[str, Sequence[str]]],
     include_convergence: bool,
@@ -424,28 +479,8 @@ def _resolve_methods(
     Y_arr: Optional[np.ndarray],
 ) -> Tuple[Tuple[str, ...], Dict[str, str]]:
     """Resolve the ordered list of methods to run and any adaptively skipped ones."""
-    skipped: Dict[str, str] = {}
     if methods is None or (isinstance(methods, str) and methods in METHOD_PRESETS):
-        preset = methods
-        selected: List[str] = list(UNSUPERVISED_FAST if preset == "fast" else UNSUPERVISED_DEFAULT)
-        if include_convergence or preset == "all":
-            selected.append("subsample_convergence")
-        if y_arr is not None:
-            selected.extend(["variance_ratio", "supervised_alignment", "class_separation_ratio"])
-            n_classes = int(np.unique(y_arr).size)
-            if n_classes == 2:
-                selected.append("lda_stability")
-            else:
-                skipped["lda_stability"] = f"Requires exactly 2 classes (got {n_classes})."
-        if Y_arr is not None:
-            selected.extend(["rdm_similarity", "rdm_drift", "cka_linear", "cka_debiased"])
-            if X_arr.shape == Y_arr.shape:
-                selected.append("procrustes_similarity")
-            else:
-                skipped[
-                    "procrustes_similarity"
-                ] = f"Requires identical shapes (X is {X_arr.shape}, Y is {Y_arr.shape})."
-        return tuple(selected), skipped
+        return _resolve_preset_methods(methods, include_convergence, X_arr, y_arr, Y_arr)
 
     if isinstance(methods, str):
         requested: Tuple[Any, ...] = (methods,)
@@ -459,31 +494,10 @@ def _resolve_methods(
     if not requested:
         raise ValueError("methods must not be empty")
 
-    deduped: List[str] = []
-    for name in requested:
-        if not isinstance(name, str):
-            raise ValueError(f"Method names must be strings, got {name!r}")
-        if name in DEPRECATED_METHODS:
-            raise ValueError(
-                f"{name!r} is deprecated and excluded from diagnostic_report; "
-                f"use {DEPRECATED_METHODS[name]} instead."
-            )
-        if name not in AVAILABLE_METHODS:
-            raise ValueError(
-                f"Unknown method: {name!r}. "
-                f"Use a preset ({', '.join(METHOD_PRESETS)}) or methods from: "
-                f"{', '.join(AVAILABLE_METHODS)}"
-            )
-        if name in SUPERVISED_METHODS and y_arr is None:
-            raise ValueError(f"Method {name!r} requires labels 'y'")
-        if name in PAIRED_METHODS and Y_arr is None:
-            raise ValueError(f"Method {name!r} requires comparison matrix 'Y'")
-        if name not in deduped:
-            deduped.append(name)
-
+    deduped = list(dict.fromkeys(_validate_requested_method(m, y_arr, Y_arr) for m in requested))
     if include_convergence and "subsample_convergence" not in deduped:
         deduped.append("subsample_convergence")
-    return tuple(deduped), skipped
+    return tuple(deduped), {}
 
 
 def _spawn_method_seeds(
