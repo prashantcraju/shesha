@@ -197,6 +197,9 @@ class TestDataFrameEquivalence:
         assert shesha.feature_permutation_null(
             df_x, n_permutations=4, n_splits=6, seed=0
         ) == shesha.feature_permutation_null(X, n_permutations=4, n_splits=6, seed=0)
+        assert shesha.diagnostic_report(
+            df_x, methods="fast", n_splits=6, seed=0
+        ) == shesha.diagnostic_report(X, methods="fast", n_splits=6, seed=0)
 
     def test_nullable_pandas_dtypes(self):
         rng = np.random.default_rng(15)
