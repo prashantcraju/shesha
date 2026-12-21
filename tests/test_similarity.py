@@ -271,6 +271,7 @@ def test_imports():
     assert hasattr(shesha.sim, "cka_linear")
     assert hasattr(shesha.sim, "cka_debiased")
     assert hasattr(shesha.sim, "procrustes_similarity")
+    assert hasattr(shesha.sim, "procrustes_disparity")
     assert hasattr(shesha.sim, "rdm_similarity")
 
     print("[PASS] All imports accessible")

@@ -417,7 +417,14 @@ class TestSimModuleAccess:
     def test_sim_accessible_via_shesha(self):
         """shesha.sim should be importable and expose all public functions."""
         assert hasattr(shesha, "sim")
-        for fn in ("cka", "cka_linear", "cka_debiased", "procrustes_similarity", "rdm_similarity"):
+        for fn in (
+            "cka",
+            "cka_linear",
+            "cka_debiased",
+            "procrustes_similarity",
+            "procrustes_disparity",
+            "rdm_similarity",
+        ):
             assert hasattr(shesha.sim, fn), f"shesha.sim.{fn} not found"
 
     def test_new_core_exports(self):

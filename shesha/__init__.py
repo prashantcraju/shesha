@@ -30,7 +30,7 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 
-from . import bio, diagnostics, profile, replicate, sim
+from . import bio, diagnostics, profile, replicate, report, sim
 from ._result import StabilityResult
 from .core import (
     anchor_stability,
@@ -42,6 +42,7 @@ from .core import (
     lda_stability,
     # Dimensionality
     participation_ratio,
+    procrustes_disparity,
     rdm_drift,
     # Drift metrics
     rdm_similarity,
@@ -62,6 +63,7 @@ from .profile import (
     spectral_profile,
 )
 from .replicate import anchor_profile_stability, replicate_stability
+from .report import DiagnosticReport, diagnostic_report
 
 
 def _package_version() -> str:
@@ -88,6 +90,8 @@ __all__ = [
     "StabilityResult",
     "subsample_convergence",
     "SubsampleDiagnostic",
+    "diagnostic_report",
+    "DiagnosticReport",
     "sample_split",
     "anchor_stability",
     "variance_ratio",
@@ -96,6 +100,7 @@ __all__ = [
     "lda_stability",
     "rdm_similarity",
     "rdm_drift",
+    "procrustes_disparity",
     "participation_ratio",
     "spectral_profile",
     "SpectralProfile",
@@ -108,5 +113,6 @@ __all__ = [
     "diagnostics",
     "profile",
     "replicate",
+    "report",
     "sim",
 ]

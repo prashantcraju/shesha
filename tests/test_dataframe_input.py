@@ -111,6 +111,12 @@ class TestDataFrameEquivalence:
         X, Y, Y_same, df_x, df_y, df_y_same = paired_data
         assert shesha.rdm_similarity(df_x, df_y) == pytest.approx(shesha.rdm_similarity(X, Y))
         assert shesha.rdm_drift(df_x, df_y) == pytest.approx(shesha.rdm_drift(X, Y))
+        assert shesha.procrustes_disparity(df_x, df_y) == pytest.approx(
+            shesha.procrustes_disparity(X, Y)
+        )
+        assert shesha.procrustes_disparity(df_x, df_y_same) == pytest.approx(
+            shesha.procrustes_disparity(X, Y_same)
+        )
         assert sim.rdm_similarity(df_x, df_y) == pytest.approx(sim.rdm_similarity(X, Y))
         assert sim.cka_linear(df_x, df_y) == pytest.approx(sim.cka_linear(X, Y))
         assert sim.cka_debiased(df_x, df_y) == pytest.approx(sim.cka_debiased(X, Y))
@@ -118,10 +124,17 @@ class TestDataFrameEquivalence:
         assert sim.procrustes_similarity(df_x, df_y_same) == pytest.approx(
             sim.procrustes_similarity(X, Y_same)
         )
+        assert sim.procrustes_disparity(df_x, df_y) == pytest.approx(sim.procrustes_disparity(X, Y))
 
         res_arr = sim.cka_linear(X, Y, n_bootstrap_ci=12, seed=4, return_type="result")
         res_df = sim.cka_linear(df_x, df_y, n_bootstrap_ci=12, seed=4, return_type="result")
         assert res_df == res_arr
+
+        pd_arr = shesha.procrustes_disparity(X, Y, n_bootstrap_ci=12, seed=4, return_type="result")
+        pd_df = shesha.procrustes_disparity(
+            df_x, df_y, n_bootstrap_ci=12, seed=4, return_type="result"
+        )
+        assert pd_df == pd_arr
 
     def test_replicate_metrics_with_dataframe_and_index_ids(self, paired_data):
         X, Y, _, df_x, df_y, _ = paired_data
@@ -184,6 +197,9 @@ class TestDataFrameEquivalence:
         assert shesha.feature_permutation_null(
             df_x, n_permutations=4, n_splits=6, seed=0
         ) == shesha.feature_permutation_null(X, n_permutations=4, n_splits=6, seed=0)
+        assert shesha.diagnostic_report(
+            df_x, methods="fast", n_splits=6, seed=0
+        ) == shesha.diagnostic_report(X, methods="fast", n_splits=6, seed=0)
 
     def test_nullable_pandas_dtypes(self):
         rng = np.random.default_rng(15)
