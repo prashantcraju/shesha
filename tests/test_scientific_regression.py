@@ -530,9 +530,11 @@ class TestDuplicatesTiesAndMissingIds:
         D_a = cdist(cube[anchors], cube[probes], metric="euclidean")
         D_b = cdist(cube_b[anchors], cube_b[probes], metric="euclidean")
         ref_per_anchor = [
-            spearmanr(D_a[r], D_b[r]).correlation
-            if method == "spearman"
-            else pearsonr(D_a[r], D_b[r])[0]
+            (
+                spearmanr(D_a[r], D_b[r]).correlation
+                if method == "spearman"
+                else pearsonr(D_a[r], D_b[r])[0]
+            )
             for r in range(2)
         ]
         np.testing.assert_allclose(got_anc.component_scores, ref_per_anchor, atol=1e-12)
