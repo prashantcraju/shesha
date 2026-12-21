@@ -6,8 +6,14 @@ All notable changes to the `shesha` package will be documented in this file.
 
 ### Added
 
+- **Scientific regression tests (`tests/test_scientific_regression.py`, #31)**: comprehensive regression suite verifying ID alignment restoration (including simultaneous permutations of both replicates, `MultiIndex`/Series/string/int IDs, and `nan_policy="omit"`), collapse of correspondence for misordered unlabeled rows and explicit rejection of incomplete/mismatched IDs, exact unity for identical replicates and geometric invariances, strict monotonic degradation under increasing noise across matched-replicate, similarity, and feature-split estimators, and explicit handling of duplicate observations, partial/complete distance ties, and missing IDs.
 - **Diagnostic report (`shesha.report`, #27)**: `shesha.diagnostic_report(X, y=None, Y=None, *, methods=None, include_convergence=False, ...)` -> `DiagnosticReport`. Runs a coordinated multi-method suite in one call: defaults to `feature_split`, `spectral_profile`, `rotation_profile`, and `feature_permutation_null` on `X`, automatically adds supervised metrics (`variance_ratio`, `supervised_alignment`, `class_separation_ratio`, and binary `lda_stability`) when `y` is passed, and automatically adds paired comparison metrics (`rdm_similarity`, `rdm_drift`, `cka_linear`, `cka_debiased`, and same-shape `procrustes_similarity`) when `Y` is passed. Supports `methods="fast"`, `methods="all"`, explicit method lists, `method_kwargs` overrides, `n_bootstrap_ci`, positional `pandas.DataFrame` / `Series` inputs, and `DiagnosticReport.summary()`, `.to_dataframe()`, `.to_dict()`, and aggregated `.warnings`.
 - `shesha.procrustes_disparity(X, Y, center=True, scale=True, n_bootstrap_ci=None, ci=0.95, seed=None, return_type="float", verbose=False)` (#2): orthogonal Procrustes residual Frobenius norm `||X_tilde - Y_tilde @ R||_F` after optimal alignment (Schönemann, 1966; Williams et al., 2021), exported in `shesha.core`, top-level `shesha`, and `shesha.sim`. Supports different feature dimensions via zero-padding, positional `pandas.DataFrame` inputs, legacy bootstrap CI dicts, and half-sample `StabilityResult` intervals (`return_type="result"`). Range is `[0, sqrt(2)]` when `scale=True` (satisfying `sim.procrustes_similarity(X, Y) == 1 - d**2 / 2` on same-shape inputs) and `[0, inf)` when `scale=False`.
+
+### Fixed
+
+- **Missing ID and label validation (`shesha/_validate.py`, #31)**: `ids_a`, `ids_b`, `anchor_ids`, `probe_ids`, and label arrays `y` now uniformly reject `None`, `np.nan`, `pd.NA`, and `NaT` across Python lists (including mixed string/NaN lists before NumPy string coercion), NumPy arrays, `pandas.Series`, `pandas.Index`, and `pandas.MultiIndex`.
+- **Constant-RDM warning in `replicate_stability` (`shesha/replicate.py`, #31)**: `replicate_stability(..., return_type="result")` now records an explicit warning when all pairwise distances are tied or fewer than 3 valid pairs remain.
 
 ---
 

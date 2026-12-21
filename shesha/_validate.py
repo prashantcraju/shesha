@@ -66,18 +66,52 @@ def as_2d_array(
     return array
 
 
+def _is_missing_scalar(value: object) -> bool:
+    """Return True if a single label/identifier value is None, NaN, pd.NA, or NaT."""
+    if value is None or value is pd.NA or value is pd.NaT:
+        return True
+    if isinstance(value, (float, np.floating)):
+        return bool(np.isnan(value))
+    if isinstance(value, (np.datetime64, np.timedelta64)):
+        return bool(np.isnat(value))
+    if isinstance(value, tuple):
+        return any(_is_missing_scalar(part) for part in value)
+    return False
+
+
+def _validate_no_missing(raw, array: np.ndarray, name: str) -> None:
+    """Reject missing values (None, NaN, pd.NA, NaT) in 1-D label/ID sequences."""
+    if isinstance(raw, pd.MultiIndex):
+        has_missing = any(
+            bool(pd.isna(raw.get_level_values(level)).any()) for level in range(raw.nlevels)
+        )
+    elif isinstance(raw, (pd.Series, pd.Index)):
+        has_missing = bool(pd.isna(raw).any())
+        if not has_missing and array.dtype == object:
+            has_missing = any(_is_missing_scalar(item) for item in array.tolist())
+    elif isinstance(raw, (list, tuple)):
+        has_missing = any(_is_missing_scalar(item) for item in raw)
+    elif array.dtype.kind in ("i", "u", "b", "U", "S"):
+        has_missing = False
+    elif array.dtype.kind in ("f", "c", "m", "M"):
+        has_missing = bool(pd.isna(array).any())
+    else:
+        has_missing = any(_is_missing_scalar(item) for item in array.tolist())
+    if has_missing:
+        raise ValueError(f"{name} must not contain missing values")
+
+
 def as_label_array(y, n_samples: int, name: str = "y") -> np.ndarray:
     """Convert labels (array-like or pandas Series) to a 1-D array matching ``n_samples``."""
     if isinstance(y, pd.DataFrame):
         raise ValueError(f"{name} must be a 1-dimensional array, got shape {y.shape}")
     if isinstance(y, (pd.Series, pd.Index)):
-        if bool(pd.isna(y).any()):
-            raise ValueError(f"{name} must not contain missing values")
         labels = y.to_numpy()
     else:
         labels = np.asarray(y)
     if labels.ndim != 1:
         raise ValueError(f"{name} must be a 1-dimensional array, got shape {labels.shape}")
+    _validate_no_missing(y, labels, name)
     if labels.shape[0] != n_samples:
         raise ValueError(
             f"{name} length ({labels.shape[0]}) must match number of samples ({n_samples})"
@@ -122,20 +156,19 @@ def _as_id_array(ids, n_samples: int, name: str) -> np.ndarray:
     if isinstance(ids, pd.DataFrame):
         raise ValueError(f"{name} must be a 1-dimensional array, got shape {ids.shape}")
     if isinstance(ids, (pd.Series, pd.Index)):
-        if bool(pd.isna(ids).any()):
-            raise ValueError(f"{name} must not contain missing values")
-        ids = ids.to_numpy()
+        arr = ids.to_numpy()
     else:
-        ids = np.asarray(ids)
-    if ids.ndim != 1:
-        raise ValueError(f"{name} must be a 1-dimensional array, got shape {ids.shape}")
-    if ids.shape[0] != n_samples:
+        arr = np.asarray(ids)
+    if arr.ndim != 1:
+        raise ValueError(f"{name} must be a 1-dimensional array, got shape {arr.shape}")
+    _validate_no_missing(ids, arr, name)
+    if arr.shape[0] != n_samples:
         raise ValueError(
-            f"{name} length ({ids.shape[0]}) must match number of samples ({n_samples})"
+            f"{name} length ({arr.shape[0]}) must match number of samples ({n_samples})"
         )
-    if len(set(ids.tolist())) != ids.shape[0]:
+    if len(set(arr.tolist())) != arr.shape[0]:
         raise ValueError(f"{name} must not contain duplicate identifiers")
-    return ids
+    return arr
 
 
 def align_paired_ids(
@@ -175,14 +208,14 @@ def resolve_positions(selection, ids: Optional[np.ndarray], n_samples: int, name
     """Map identifiers (or integer row indices when ``ids`` is None) to rows."""
     if isinstance(selection, pd.DataFrame):
         raise ValueError(f"{name} must be a non-empty 1-dimensional sequence")
+    raw_selection = selection
     if isinstance(selection, (pd.Series, pd.Index)):
-        if bool(pd.isna(selection).any()):
-            raise ValueError(f"{name} must not contain missing values")
         selection = selection.to_numpy()
     else:
         selection = np.asarray(selection)
     if selection.ndim != 1 or selection.size == 0:
         raise ValueError(f"{name} must be a non-empty 1-dimensional sequence")
+    _validate_no_missing(raw_selection, selection, name)
     if ids is not None:
         lookup = {key: index for index, key in enumerate(ids.tolist())}
         missing = [key for key in selection.tolist() if key not in lookup]

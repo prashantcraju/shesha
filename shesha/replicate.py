@@ -224,13 +224,19 @@ def replicate_stability(
     rdm_a, rdm_b, valid = handled
     metadata["n_pairs"] = int(valid.sum())
     estimate = float(rowwise_correlation(rdm_a[valid], rdm_b[valid], method)[0])
+    notes = ()
+    if not np.isfinite(estimate):
+        notes = (
+            "RDM correlation is undefined (constant pairwise distances "
+            "or fewer than 3 valid pairs).",
+        )
 
     boot_scores = []
     if n_bootstrap_ci is not None:
         boot_scores = _bootstrap_replicate(
             rdm_a, rdm_b, valid, n_samples, n_bootstrap_ci, method, seed, verbose=verbose
         )
-    return _finish(estimate, return_type, boot_scores, n_bootstrap_ci, ci, metadata, ())
+    return _finish(estimate, return_type, boot_scores, n_bootstrap_ci, ci, metadata, notes)
 
 
 def paired_rdm_result(
