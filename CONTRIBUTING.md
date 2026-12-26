@@ -71,7 +71,7 @@ We follow standard Python PEP 8 conventions. To maintain a consistent codebase, 
 
 ### Running Tests
 
-`Shesha` uses `pytest` for unit testing. JOSS places a high value on test coverage to ensure scientific reliability. Before submitting a pull request, verify that all tests pass:
+`Shesha` uses `pytest` for unit testing. Test coverage is important to ensure scientific reliability. Before submitting a pull request, verify that all tests pass:
 
 ```bash
 pytest tests/
