@@ -13,9 +13,17 @@
 
 **Pronunciation:** SHAY-shuh (/ˈʃeɪʃə/)
 
-Self-consistency metrics for representational stability analysis.
+Geometric analysis of high-dimensional representations: stability, similarity, and dimensionality.
 
-Shesha measures the geometric stability of high-dimensional representations by quantifying the self-consistency of their pairwise distance structure (RDMs) under controlled internal perturbations.
+Shesha is a Python toolkit for characterizing the geometry of high-dimensional representations. At its core, it measures *geometric stability* by quantifying the self-consistency of a representation's pairwise distance structure (RDMs) under controlled internal perturbations.
+
+Alongside its stability metrics, Shesha includes:
+
+- **Representational similarity:** compare representations using RSA, CKA, and Procrustes disparity.
+- **Effective dimensionality:** estimate how many dimensions a representation effectively uses with the participation ratio.
+- **Geometry profiles:** characterize the spectral structure of a representation.
+- **Diagnostic reports:** run multiple methods together and collect the results in a single report.
+- **Biological data:** apply geometric analysis to biological datasets with `shesha.bio`, including `AnnData` support.
 
 **[Full documentation at shesha-geometry.readthedocs.io](https://shesha-geometry.readthedocs.io/en/latest/)**
 
